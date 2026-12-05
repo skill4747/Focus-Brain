@@ -1,0 +1,122 @@
+# Focus Brain by Dr. Ali
+
+A medical examination preparation platform: public website, student portal (MCQ practice, bookmarks, mistake review, analytics, timed mock exams) and an admin portal (question bank, Excel/CSV bulk import, subjects and topics, exam builder, students, messages, team and ownership).
+
+**Stack:** React 19, TypeScript, Vite 7, Tailwind CSS 3, React Router 7, TanStack Query, React Hook Form and Zod, Lucide icons, Recharts, and Supabase (Postgres, Auth, Row Level Security).
+
+> The application needs a Supabase project to work. Until `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are set, the public pages still render, but sign-in and the portals show a "Backend connection not configured" screen. No mock data is used anywhere.
+
+---
+
+## 1. Local development
+
+```bash
+npm install
+cp .env.example .env.local      # then fill in the values (section 2)
+npm run dev                     # http://localhost:5173
+```
+
+| Script | Purpose |
+|---|---|
+| `npm run dev` | Start the development server |
+| `npm run build` | Type-check and build to `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm run typecheck` | Run TypeScript only |
+| `npm run lint` | Run ESLint |
+| `npm test` | Run unit tests (Vitest) |
+| `npm run test:db` | Run the database test suite against a throw-away local PostgreSQL 15+ (needs `initdb`/`pg_ctl` on the machine; see `supabase/tests/run-local.sh`) |
+
+## 2. Environment variables
+
+| Variable | Where to find it | Notes |
+|---|---|---|
+| `VITE_SUPABASE_URL` | Supabase → Project Settings → API → Project URL | Public |
+| `VITE_SUPABASE_ANON_KEY` | Supabase → Project Settings → API → `anon` `public` key | Public by design; RLS protects the data |
+| `VITE_SITE_URL` | Your production URL, e.g. `https://focusbrain.example` | Used in e-mail confirmation and password-reset links |
+
+**Never** put the `service_role` key in any `VITE_` variable or anywhere in this repository. The frontend never needs it.
+
+## 3. Supabase setup (one time)
+
+1. **Create a project** at supabase.com, choosing a region close to your students.
+2. **Apply the migrations** in `supabase/migrations/`, in filename order. Either:
+   - use the Supabase CLI: `supabase link --project-ref <ref>`, then `supabase db push`; or
+   - open the **SQL Editor** and run each file, in order (`…0100_core_schema.sql` through `…0700_function_grants.sql`).
+3. **Load the curriculum seed:** run `supabase/seed.sql` in the SQL Editor. It creates the 12 subjects and their standard topics, and is safe to re-run. It inserts **no** questions; add those through the admin portal.
+4. **Configure Auth** (Authentication → URL Configuration):
+   - **Site URL:** your production URL.
+   - **Redirect URLs:** add `https://<your-domain>/app` and `https://<your-domain>/reset-password`, plus the `http://localhost:5173/...` equivalents for development.
+   - Authentication → Providers → Email: keep **Confirm email** on (recommended).
+   - Authentication → SMTP: configure your own SMTP sender for production. Supabase's built-in sender is heavily rate-limited.
+5. **Create the owner account:**
+   1. Register normally on the website's `/register` page. Every new account is a student.
+   2. In the SQL Editor, run:
+      ```sql
+      select public.provision_owner('owner@example.com');
+      ```
+      This function cannot be called from the website or the API: it is executable only by the database owner in the SQL Editor. It refuses if an owner already exists (pass `p_replace_existing => true` only for disaster recovery).
+   3. Sign out and sign in again. The admin portal is available at `/admin`.
+6. **Optional: scheduled clean-up of abandoned exams.** Expired attempts are finalised automatically whenever a student or admin next touches them, and admins have a "Finalise expired attempts" action. To finalise them on a schedule as well, enable the `pg_cron` extension and run:
+   ```sql
+   select cron.schedule('finalize-expired-exams', '*/5 * * * *', $$select public.finalize_all_expired_attempts()$$);
+   ```
+
+## 4. Deployment
+
+This is a static single-page app. Build with `npm run build` and serve `dist/`.
+
+- **Vercel:** `vercel.json` (SPA rewrites and security headers) is included. Set the three env vars in the project settings.
+- **Netlify:** `public/_redirects` is included. Build command `npm run build`, publish directory `dist`.
+- **Any other host:** rewrite unknown paths to `/index.html`.
+
+## 5. Roles and access
+
+| Role | Can |
+|---|---|
+| **Owner** (exactly one) | Everything an admin can, plus appoint/remove administrators and transfer ownership |
+| **Administrator** | Content, exams, students (suspend/reactivate), messages, appoint content managers, audit log |
+| **Content Manager** | Questions, import, subjects/topics, exams. No student or staff management |
+| **Student** | Own practice, bookmarks, exams and analytics |
+
+- Roles live in the `user_roles` table and are enforced by Postgres RLS and `SECURITY DEFINER` functions. Frontend checks only control what is displayed.
+- Sign-up metadata is never used for authorisation. Every new account is a student.
+- There is no public admin registration. Staff are appointed under **Admin → Team & access** after they register.
+- Nobody can change their own role. The owner's role can change only through ownership transfer.
+
+See `docs/SECURITY.md` for the full model and `docs/HANDOVER.md` for transferring the platform to the client.
+
+## 6. Content still needed from the client
+
+All of this is edited in `src/content/site.ts`. Fields left as `null` show clearly marked placeholders; nothing is invented.
+
+- Dr. Ali: title, photo (put it in `public/images/` and reference it as `/images/…`), biography, qualifications, experience, achievements, message
+- Contact: e-mail, phone, WhatsApp, address, hours
+- Legal: the operating entity's name and jurisdiction; the Privacy Policy and Terms texts **must be reviewed by a lawyer** before launch
+- The question bank itself, imported through **Admin → Bulk import** (download the template there)
+
+## 7. Project structure
+
+```
+src/
+  app/navigation.ts          sidebar configuration for both portals
+  App.tsx, main.tsx          routes (lazy-loaded) and providers
+  components/ui              design-system primitives (Button, Form, Card, Table, Modal, Toast…)
+  components/layout          PublicLayout, AppShell
+  components/charts          Recharts wrappers
+  content/                   client-supplied copy (site.ts)
+  features/public            website pages
+  features/auth              provider, guards, login/register/recovery
+  features/student           portal pages, practice components, exam engine UI
+  features/admin             admin pages, import pipeline (import/)
+  lib/                       Supabase client, env, utils, errors
+  types/                     database and RPC payload types
+supabase/
+  migrations/                schema, roles, RLS, RPCs, grants
+  seed.sql                   subjects and topics
+  tests/                     SQL test suite and local runner
+docs/                        security model and handover guide
+```
+
+### Regenerating database types
+`src/types/database.ts` is maintained by hand to match the migrations. After schema changes you can generate it instead:
+`supabase gen types typescript --project-id <ref> > src/types/database.gen.ts`, then reconcile the two.

@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { autoMap, buildRows, errorsToCsv, isBlankRow, missingRequired, normaliseCorrect, templateCsv, TEMPLATE_HEADERS, validateRows } from './importModel';
+
+const subjects = [{ name: 'Internal Medicine', slug: 'internal-medicine', topics: ['Cardiology', 'Nephrology'] }];
+const headers = TEMPLATE_HEADERS;
+const good = ['Internal Medicine', 'Cardiology', 'Which drug is first-line for X in adults?', 'Alpha', 'Beta', 'Gamma', 'Delta', 'b', 'Because.', '', 'Medium', 'Draft'];
+
+describe('autoMap', () => {
+  it('maps the template headers completely', () => {
+    const m = autoMap(headers);
+    expect(missingRequired(m)).toEqual([]);
+    expect(m.stem).toBe(2);
+    expect(m.correct).toBe(7);
+  });
+  it('recognises common aliases regardless of case and punctuation', () => {
+    const m = autoMap(['SUBJECT', 'question_text', 'option-a', 'Option B', 'option c', 'Option D', 'Answer']);
+    expect(m.subject).toBe(0);
+    expect(m.stem).toBe(1);
+    expect(missingRequired(m).map((f) => f.key)).toEqual([]);
+  });
+  it('reports missing required fields', () => {
+    expect(missingRequired(autoMap(['Subject'])).length).toBeGreaterThan(0);
+  });
+});
+
+describe('normaliseCorrect', () => {
+  it.each([['b', 'B'], ['B)', 'B'], ['Option C', 'C'], ['(d)', 'D'], ['1', 'A'], ['Gamma', 'C'], ['', '']])('%s -> %s', (input, out) => {
+    expect(normaliseCorrect(input, ['Alpha', 'Beta', 'Gamma', 'Delta'])).toBe(out);
+  });
+  it('leaves unrecognised values for validation to reject', () => {
+    expect(normaliseCorrect('E', ['a', 'b', 'c', 'd'])).toBe('E');
+  });
+});
+
+describe('buildRows + validateRows', () => {
+  const mapping = autoMap(headers);
+  it('accepts a valid row and numbers rows from 2', () => {
+    const rows = buildRows([good], mapping);
+    expect(rows[0].row).toBe(2);
+    expect(rows[0].correct).toBe('B');
+    expect(rows[0].difficulty).toBe('medium');
+    const [v] = validateRows(rows, { subjects, createMissingTopics: false });
+    expect(v.errors).toEqual([]);
+  });
+  it('reports every problem in a row instead of dropping it', () => {
+    const bad = ['Surgery', 'X', 'short', '', 'B', 'C', 'D', 'Z', '', '', 'extreme', 'live'];
+    const [v] = validateRows(buildRows([bad], mapping), { subjects, createMissingTopics: false });
+    const fields = v.errors.map((e) => e.field);
+    expect(fields).toEqual(expect.arrayContaining(['subject', 'question', 'option_a', 'correct', 'difficulty', 'status']));
+  });
+  it('detects duplicates within the file and against the bank', () => {
+    const rows = buildRows([good, [...good]], mapping);
+    const v = validateRows(rows, { subjects, createMissingTopics: false, existingDuplicates: new Set([0]) });
+    expect(v[0].errors.some((e) => /already exists/.test(e.message))).toBe(true);
+    expect(v[1].errors.some((e) => /Duplicate of row 2/.test(e.message))).toBe(true);
+  });
+  it('rejects unknown topics unless topic creation is enabled', () => {
+    const row = [...good];
+    row[1] = 'Haematology';
+    expect(validateRows(buildRows([row], mapping), { subjects, createMissingTopics: false })[0].errors[0].field).toBe('topic');
+    expect(validateRows(buildRows([row], mapping), { subjects, createMissingTopics: true })[0].errors).toEqual([]);
+  });
+  it('rejects identical options', () => {
+    const row = [...good];
+    row[4] = 'alpha';
+    expect(validateRows(buildRows([row], mapping), { subjects, createMissingTopics: false })[0].errors.map((e) => e.field)).toContain('options');
+  });
+});
+
+describe('helpers', () => {
+  it('identifies blank padding rows', () => {
+    expect(isBlankRow(['', null, undefined, '  '])).toBe(true);
+    expect(isBlankRow(['', 'x'])).toBe(false);
+  });
+  it('produces a template whose first line is the header row', () => {
+    expect(templateCsv().split(/\r?\n/)[0]).toContain('Subject');
+  });
+  it('escapes error report cells', () => {
+    const csv = errorsToCsv([{ row: 3, field: 'question', message: 'Has "quotes", commas' }]);
+    expect(csv).toContain('"Has ""quotes"", commas"');
+  });
+});

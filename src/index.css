@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root { color-scheme: light; }
+  html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+  body { @apply bg-white font-sans text-ink antialiased; font-feature-settings: 'cv11', 'ss01'; }
+  h1, h2, h3, h4 { @apply text-ink; }
+  ::selection { @apply bg-brand-100 text-brand-900; }
+  :focus-visible { outline: 2px solid theme('colors.brand.500'); outline-offset: 2px; }
+  [type='checkbox'], [type='radio'] { @apply text-brand-600; }
+}
+
+@layer components {
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-[0.14em] text-teal-700; }
+  .prose-medical { @apply text-[15px] leading-7 text-ink-soft; }
+  .prose-medical p + p { @apply mt-4; }
+  .prose-medical h2 { @apply mt-10 font-display text-2xl font-semibold text-ink; }
+  .prose-medical h3 { @apply mt-6 text-base font-semibold text-ink; }
+  .prose-medical ul { @apply mt-3 list-disc space-y-1.5 pl-5; }
+  .prose-medical a { @apply font-medium text-brand-700 underline decoration-brand-200 underline-offset-2 hover:decoration-brand-500; }
+  .hairline { @apply border-ice-300/70; }
+  .bg-grid {
+    background-image: linear-gradient(to right, rgba(37, 88, 199, 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(37, 88, 199, 0.05) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+}
+
+@layer utilities {
+  .scrollbar-thin { scrollbar-width: thin; scrollbar-color: theme('colors.ice.300') transparent; }
+  .text-balance { text-wrap: balance; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
