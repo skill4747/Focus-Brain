@@ -10,11 +10,11 @@ import { getErrorMessage } from '@/lib/errors';
 import { cn, formatDateTime, truncate } from '@/lib/utils';
 import type { ContentStatus } from '@/types/database';
 import type { ImportError, ImportResult } from '@/types/domain';
-import { checkDuplicates, importQuestions, useAdminSubjects, useImportHistory } from '../api';
+import { checkDuplicates, fetchImportReport, importQuestions, useAdminSubjects, useImportHistory } from '../api';
 import { ACCEPTED_EXTENSIONS, readSpreadsheet, type ParsedSheet } from '../import/fileReader';
 import {
   IMPORT_FIELDS, MAX_IMPORT_ROWS, TEMPLATE_EXAMPLE, TEMPLATE_HEADERS, autoMap, buildRows, errorsToCsv, isBlankRow, missingRequired,
-  templateCsv, validateRows, type ColumnMapping, type ValidatedRow,
+  templateCsv, validateRows, type ColumnMapping, type ValidatedRow, importReportCsv,
 } from '../import/importModel';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -150,7 +150,7 @@ export default function ImportPage() {
         description="Upload an Excel (.xlsx) or CSV file. Every row is validated before anything is saved, and every problem is reported — nothing is silently skipped."
         actions={
           <>
-            <Button variant="outline" leftIcon={<Download className="h-4 w-4" />} onClick={() => download('focus-brain-question-template.csv', '﻿' + templateCsv(), 'text/csv;charset=utf-8')}>CSV template</Button>
+            <Button variant="outline" leftIcon={<Download className="h-4 w-4" />} onClick={() => download('focus-brain-question-template.csv', '\uFEFF' + templateCsv(), 'text/csv;charset=utf-8')}>CSV template</Button>
             <Button variant="outline" leftIcon={<Download className="h-4 w-4" />} onClick={() => downloadXlsxTemplate().catch((e) => toast.fromError(e))}>Excel template</Button>
           </>
         }
@@ -262,7 +262,7 @@ export default function ImportPage() {
             <CardHeader
               title="Row validation"
               description={checking ? 'Checking for duplicates in the question bank…' : 'Validation is repeated on the server during import.'}
-              action={allErrors.length > 0 && <Button size="sm" variant="outline" leftIcon={<Download className="h-4 w-4" />} onClick={() => download('import-errors.csv', '﻿' + errorsToCsv(allErrors), 'text/csv;charset=utf-8')}>Error report</Button>}
+              action={allErrors.length > 0 && <Button size="sm" variant="outline" leftIcon={<Download className="h-4 w-4" />} onClick={() => download('import-errors.csv', '\uFEFF' + errorsToCsv(allErrors), 'text/csv;charset=utf-8')}>Error report</Button>}
             />
             <div className="border-b border-ice-200 px-5 py-3 sm:px-6">
               <Tabs value={previewFilter} onChange={setPreviewFilter} items={[{ value: 'all', label: 'All', count: validated.length }, { value: 'invalid', label: 'Problems', count: invalidCount }, { value: 'valid', label: 'Valid', count: validCount }]} className="w-fit" />
@@ -325,11 +325,33 @@ export default function ImportPage() {
               <StatCard label="Imported" value={result.inserted} tone="success" />
               <StatCard label="Rejected" value={result.failed} tone={result.failed ? 'danger' : 'success'} />
             </div>
+            {result.imported.length > 0 && (
+              <div className="overflow-hidden rounded-xl border border-ice-200">
+                <div className="flex items-center justify-between border-b border-ice-200 bg-ice-50 px-4 py-2.5">
+                  <p className="text-sm font-semibold text-ink">Imported rows ({result.imported.length})</p>
+                  <Button size="sm" variant="outline" leftIcon={<Download className="h-4 w-4" />} onClick={() => download('import-report.csv', '\ufeff' + importReportCsv(result.imported, result.errors), 'text/csv;charset=utf-8')}>Full report</Button>
+                </div>
+                <div className="max-h-80 overflow-y-auto scrollbar-thin">
+                  <Table>
+                    <THead><tr><Th>Row</Th><Th>Question</Th><Th /></tr></THead>
+                    <TBody>
+                      {result.imported.map((r) => (
+                        <Tr key={r.question_id}>
+                          <Td className="tabular-nums">{r.row}</Td>
+                          <Td className="text-[13px]">{truncate(r.stem, 140)}</Td>
+                          <Td className="text-right"><Link to={`/admin/questions/${r.question_id}`} className="text-sm font-medium text-brand-700 hover:underline">Open</Link></Td>
+                        </Tr>
+                      ))}
+                    </TBody>
+                  </Table>
+                </div>
+              </div>
+            )}
             {result.errors.length > 0 && (
               <div className="overflow-hidden rounded-xl border border-ice-200">
                 <div className="flex items-center justify-between border-b border-ice-200 bg-ice-50 px-4 py-2.5">
                   <p className="text-sm font-semibold text-ink">Problems reported by the server</p>
-                  <Button size="sm" variant="outline" leftIcon={<Download className="h-4 w-4" />} onClick={() => download('import-errors.csv', '﻿' + errorsToCsv(result.errors), 'text/csv;charset=utf-8')}>Download</Button>
+                  <Button size="sm" variant="outline" leftIcon={<Download className="h-4 w-4" />} onClick={() => download('import-errors.csv', '\uFEFF' + errorsToCsv(result.errors), 'text/csv;charset=utf-8')}>Download</Button>
                 </div>
                 <div className="max-h-80 overflow-y-auto scrollbar-thin">
                   <Table>
@@ -357,7 +379,7 @@ export default function ImportPage() {
           <div className="p-6"><EmptyState title="No imports yet" /></div>
         ) : (
           <Table>
-            <THead><tr><Th>File</Th><Th>When</Th><Th>Mode</Th><Th className="text-right">Rows</Th><Th className="text-right">Imported</Th><Th className="text-right">Rejected</Th><Th>Outcome</Th></tr></THead>
+            <THead><tr><Th>File</Th><Th>When</Th><Th>Mode</Th><Th className="text-right">Rows</Th><Th className="text-right">Imported</Th><Th className="text-right">Rejected</Th><Th>Outcome</Th><Th /></tr></THead>
             <TBody>
               {history.data.map((h) => (
                 <Tr key={h.id}>
@@ -368,6 +390,12 @@ export default function ImportPage() {
                   <Td className="text-right tabular-nums">{h.inserted_rows}</Td>
                   <Td className="text-right tabular-nums">{h.failed_rows}</Td>
                   <Td>{h.rolled_back ? <Badge tone="warning">Rolled back</Badge> : h.failed_rows ? <Badge tone="brand">Partial</Badge> : <Badge tone="success">Complete</Badge>}</Td>
+                  <Td className="text-right">
+                    <Button size="sm" variant="ghost" leftIcon={<Download className="h-3.5 w-3.5" />} aria-label={`Download report for ${h.file_name}`}
+                      onClick={() => fetchImportReport(h.id).then((r) => download(`import-report-${h.created_at.slice(0, 10)}.csv`, '\ufeff' + importReportCsv(r.imported, r.errors), 'text/csv;charset=utf-8')).catch((e) => toast.fromError(e))}>
+                      Report
+                    </Button>
+                  </Td>
                 </Tr>
               ))}
             </TBody>

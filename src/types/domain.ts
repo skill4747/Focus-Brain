@@ -280,6 +280,13 @@ export interface ImportResult {
   failed: number;
   rolled_back: boolean;
   errors: ImportError[];
+  imported: ImportedRow[];
+}
+
+export interface ImportedRow {
+  row: number;
+  question_id: string;
+  stem: string;
 }
 
 export interface QuestionPayload {

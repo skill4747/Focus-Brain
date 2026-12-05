@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { CalendarClock, ClipboardList, Clock, FileText, History, Repeat, Target } from 'lucide-react';
 import { Alert, Badge, Button, ButtonLink, Card, ConfirmDialog, EmptyState, ErrorState, PageHeader, Skeleton, useToast } from '@/components/ui';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
-import { formatDateTime, formatMinutes, formatPercent } from '@/lib/utils';
+import { formatDateTime, formatMinutes, formatPercent, plural } from '@/lib/utils';
 import type { MyExam } from '@/types/domain';
 import { useMyExams, useStartExam } from '../api';
 
@@ -19,10 +19,10 @@ function ExamCard({ exam, onStart }: { exam: MyExam; onStart: (exam: MyExam) => 
       <h2 className="mt-4 text-lg font-semibold text-ink">{exam.title}</h2>
       {exam.description && <p className="mt-1.5 line-clamp-3 text-sm leading-6 text-ink-muted">{exam.description}</p>}
       <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
-        <div className="flex items-center gap-2 text-ink-soft"><FileText className="h-4 w-4 text-ink-faint" aria-hidden /><dt className="sr-only">Questions</dt><dd>{exam.question_count} questions</dd></div>
+        <div className="flex items-center gap-2 text-ink-soft"><FileText className="h-4 w-4 text-ink-faint" aria-hidden /><dt className="sr-only">Questions</dt><dd>{plural(exam.question_count, 'question')}</dd></div>
         <div className="flex items-center gap-2 text-ink-soft"><Clock className="h-4 w-4 text-ink-faint" aria-hidden /><dt className="sr-only">Duration</dt><dd>{formatMinutes(exam.duration_minutes)}</dd></div>
         <div className="flex items-center gap-2 text-ink-soft"><Target className="h-4 w-4 text-ink-faint" aria-hidden /><dt className="sr-only">Pass mark</dt><dd>Pass mark {formatPercent(exam.pass_percent, 0)}</dd></div>
-        <div className="flex items-center gap-2 text-ink-soft"><Repeat className="h-4 w-4 text-ink-faint" aria-hidden /><dt className="sr-only">Attempts</dt><dd>{exam.attempts_used}{exam.max_attempts ? ` / ${exam.max_attempts}` : ''} attempts</dd></div>
+        <div className="flex items-center gap-2 text-ink-soft"><Repeat className="h-4 w-4 text-ink-faint" aria-hidden /><dt className="sr-only">Attempts</dt><dd>{exam.max_attempts ? `${exam.attempts_used} / ${plural(exam.max_attempts, 'attempt')}` : `${plural(exam.attempts_used, 'attempt')} so far`}</dd></div>
       </dl>
       {(exam.available_from || exam.available_until) && (
         <p className="mt-4 flex items-center gap-2 text-xs text-ink-muted">
@@ -94,7 +94,7 @@ export default function ExamsPage() {
         {pending && (
           <div className="space-y-4 text-sm leading-6 text-ink-soft">
             <ul className="space-y-1.5">
-              <li>• <strong>{pending.question_count}</strong> questions · <strong>{formatMinutes(pending.duration_minutes)}</strong></li>
+              <li>• <strong>{plural(pending.question_count, 'question')}</strong> · <strong>{formatMinutes(pending.duration_minutes)}</strong></li>
               <li>• The timer starts immediately and continues even if you close the page.</li>
               <li>• Answers save automatically. You can flag questions and return to them.</li>
               <li>• When time runs out, your paper is submitted automatically.</li>

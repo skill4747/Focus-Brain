@@ -28,7 +28,7 @@ export const registerSchema = z
       .or(z.literal('')),
     password: passwordSchema,
     confirmPassword: z.string(),
-    acceptTerms: z.literal(true, { errorMap: () => ({ message: 'You must accept the terms to continue' }) }),
+    acceptTerms: z.literal(true, { error: 'You must accept the terms to continue' }),
   })
   .refine((v) => v.password === v.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match' });
 export type RegisterValues = z.infer<typeof registerSchema>;

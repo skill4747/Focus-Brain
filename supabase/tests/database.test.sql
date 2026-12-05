@@ -214,6 +214,8 @@ select tests.ok(public.admin_autofill_exam((select v::uuid from tests.ctx where 
 update public.mock_exams set status = 'published' where id = (select v::uuid from tests.ctx where k = 'exam');
 select tests.ok((select status from public.mock_exams where id = (select v::uuid from tests.ctx where k = 'exam')) = 'published', 'complete exam can be published');
 select tests.throws($$select public.admin_set_exam_questions((select v::uuid from tests.ctx where k = 'exam'), array[]::uuid[])$$, 'draft', 'questions locked while exam is published');
+select tests.throws($$update public.mock_exams set duration_minutes = 600 where id = (select v::uuid from tests.ctx where k = 'exam')$$, 'back to draft', 'settings locked while exam is published');
+select tests.throws($$update public.mock_exams set pass_percent = 0 where id = (select v::uuid from tests.ctx where k = 'exam')$$, 'back to draft', 'pass mark locked while exam is published');
 select tests.throws($$select public.admin_set_question_status(array[(select v::uuid from tests.ctx where k = 'q1')], 'draft')$$, 'published exam', 'cannot unpublish a question used by a live exam');
 reset role;
 

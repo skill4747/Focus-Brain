@@ -179,6 +179,7 @@ export type QuestionImportRow = {
   failed_rows: number;
   rolled_back: boolean;
   errors: Json;
+  imported: Json;
   created_by: string | null;
   created_at: string;
 };

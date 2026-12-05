@@ -11,7 +11,7 @@ A medical examination preparation platform: public website, student portal (MCQ 
 ## 1. Local development
 
 ```bash
-npm install
+npm ci                          # exact versions from package-lock.json
 cp .env.example .env.local      # then fill in the values (section 2)
 npm run dev                     # http://localhost:5173
 ```
@@ -25,6 +25,12 @@ npm run dev                     # http://localhost:5173
 | `npm run lint` | Run ESLint |
 | `npm test` | Run unit tests (Vitest) |
 | `npm run test:db` | Run the database test suite against a throw-away local PostgreSQL 15+ (needs `initdb`/`pg_ctl` on the machine; see `supabase/tests/run-local.sh`) |
+| `npm run e2e:stack` / `npm run e2e:stack:down` | Start / remove a local Supabase-compatible stack in Docker for end-to-end tests |
+| `npm run e2e` | Build the app against that stack and run the Playwright browser tests |
+
+`.npmrc` sets `legacy-peer-deps=true`. Vitest 4 lists many optional peer packages, and npm 10 crashes while resolving them (`Cannot read properties of null (reading 'edgesOut')`). The app needs none of them, and the peers it does need (`react-is` for Recharts) are listed explicitly in `package.json`.
+
+See `docs/TESTING.md` for the full verification procedure and the latest results.
 
 ## 2. Environment variables
 
@@ -41,7 +47,9 @@ npm run dev                     # http://localhost:5173
 1. **Create a project** at supabase.com, choosing a region close to your students.
 2. **Apply the migrations** in `supabase/migrations/`, in filename order. Either:
    - use the Supabase CLI: `supabase link --project-ref <ref>`, then `supabase db push`; or
-   - open the **SQL Editor** and run each file, in order (`…0100_core_schema.sql` through `…0700_function_grants.sql`).
+   - open the **SQL Editor** and run each file, in order (`…0100_core_schema.sql` through `…0900_exam_settings_lock.sql`).
+
+   Every migration is additive and written to be applied once, in order, to an empty project. `0800` adds the per-row import report, and `0900` stops anyone changing an exam's scoring settings while it is published.
 3. **Load the curriculum seed:** run `supabase/seed.sql` in the SQL Editor. It creates the 12 subjects and their standard topics, and is safe to re-run. It inserts **no** questions; add those through the admin portal.
 4. **Configure Auth** (Authentication → URL Configuration):
    - **Site URL:** your production URL.
@@ -56,7 +64,12 @@ npm run dev                     # http://localhost:5173
       ```
       This function cannot be called from the website or the API: it is executable only by the database owner in the SQL Editor. It refuses if an owner already exists (pass `p_replace_existing => true` only for disaster recovery).
    3. Sign out and sign in again. The admin portal is available at `/admin`.
-6. **Optional: scheduled clean-up of abandoned exams.** Expired attempts are finalised automatically whenever a student or admin next touches them, and admins have a "Finalise expired attempts" action. To finalise them on a schedule as well, enable the `pg_cron` extension and run:
+6. **Set the database time zone** so the daily activity charts group days by local time, not UTC. Use your IANA zone name:
+   ```sql
+   alter database postgres set timezone to 'Region/City';   -- e.g. 'Europe/London'
+   ```
+   New connections pick it up automatically.
+7. **Optional: scheduled clean-up of abandoned exams.** Expired attempts are finalised automatically whenever a student or admin next touches them, and admins have a "Finalise expired attempts" action. To finalise them on a schedule as well, enable the `pg_cron` extension and run:
    ```sql
    select cron.schedule('finalize-expired-exams', '*/5 * * * *', $$select public.finalize_all_expired_attempts()$$);
    ```
@@ -66,8 +79,12 @@ npm run dev                     # http://localhost:5173
 This is a static single-page app. Build with `npm run build` and serve `dist/`.
 
 - **Vercel:** `vercel.json` (SPA rewrites and security headers) is included. Set the three env vars in the project settings.
-- **Netlify:** `public/_redirects` is included. Build command `npm run build`, publish directory `dist`.
-- **Any other host:** rewrite unknown paths to `/index.html`.
+- **Netlify / Cloudflare Pages:** `public/_redirects` and `public/_headers` are included. Build command `npm run build`, publish directory `dist`.
+- **Any other host:** rewrite unknown paths to `/index.html`, and copy the headers from `public/_headers`.
+
+**Content Security Policy.** The headers allow the browser to talk to `https://*.supabase.co` only. If you put Supabase behind a custom domain (e.g. `api.your-domain.com`), add that origin to `connect-src` in **both** `vercel.json` and `public/_headers`. Otherwise sign-in will fail with a CSP error in the browser console.
+
+**Custom domain.** Add the domain in your host's dashboard and create the DNS records it shows (usually an `A`/`ALIAS` record for the apex and a `CNAME` for `www`). Then update `VITE_SITE_URL`, redeploy, and change the Supabase Auth **Site URL** and **Redirect URLs** to the new domain. Full steps are in `docs/HANDOVER.md`.
 
 ## 5. Roles and access
 
@@ -114,7 +131,8 @@ supabase/
   migrations/                schema, roles, RLS, RPCs, grants
   seed.sql                   subjects and topics
   tests/                     SQL test suite and local runner
-docs/                        security model and handover guide
+e2e/                         Playwright tests, local Supabase stack (stack/), perf script and scale seed
+docs/                        security model, handover and operations, testing, release report
 ```
 
 ### Regenerating database types

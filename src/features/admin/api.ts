@@ -5,7 +5,7 @@ import type {
   AccountStatus, AppRole, ContentStatus, DifficultyLevel, ExamStatus, Json, MessageStatus, MockExamRow, OptionLabel,
   QuestionImportRow, SubjectRow, TopicRow,
 } from '@/types/database';
-import type { AdminOverview, ExamStats, ImportResult, ImportRowPayload, Paged, QuestionPayload, StudentDetail, StudentListItem, TeamMember } from '@/types/domain';
+import type { AdminOverview, ExamStats, ImportedRow, ImportError, ImportResult, ImportRowPayload, Paged, QuestionPayload, StudentDetail, StudentListItem, TeamMember } from '@/types/domain';
 
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   assertConfigured();
@@ -215,16 +215,31 @@ export function importQuestions(args: { rows: ImportRowPayload[]; fileName: stri
   });
 }
 
+export type ImportHistoryItem = Omit<QuestionImportRow, 'errors' | 'imported' | 'created_by'>;
+
 export function useImportHistory() {
   return useQuery({
     queryKey: ['admin', 'imports'],
-    queryFn: async (): Promise<QuestionImportRow[]> => {
+    queryFn: async (): Promise<ImportHistoryItem[]> => {
       assertConfigured();
-      const { data, error } = await supabase.from('question_imports').select('*').order('created_at', { ascending: false }).limit(20);
+      // The per-row report columns can be large; they are fetched on demand.
+      const { data, error } = await supabase
+        .from('question_imports')
+        .select('id, file_name, mode, total_rows, inserted_rows, failed_rows, rolled_back, created_at')
+        .order('created_at', { ascending: false })
+        .limit(20);
       if (error) throw error;
       return data ?? [];
     },
   });
+}
+
+/** Full row-level report (imported + rejected rows) of a past import. */
+export async function fetchImportReport(id: string): Promise<{ errors: ImportError[]; imported: ImportedRow[] }> {
+  assertConfigured();
+  const { data, error } = await supabase.from('question_imports').select('errors, imported').eq('id', id).single();
+  if (error) throw error;
+  return { errors: (data.errors ?? []) as unknown as ImportError[], imported: (data.imported ?? []) as unknown as ImportedRow[] };
 }
 
 // ------------------------------------------------------------------ exams

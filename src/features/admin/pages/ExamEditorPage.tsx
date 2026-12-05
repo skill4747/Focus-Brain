@@ -35,9 +35,9 @@ const settingsSchema = z.object({
   title: z.string().trim().min(3, 'At least 3 characters').max(200),
   description: z.string().max(4000),
   instructions: z.string().max(8000),
-  question_count: z.coerce.number().int().min(1, 'At least 1').max(500, 'At most 500'),
-  duration_minutes: z.coerce.number().int().min(1, 'At least 1 minute').max(600, 'At most 600 minutes'),
-  pass_percent: z.coerce.number().min(0).max(100),
+  question_count: z.number({ error: 'Enter a number' }).int().min(1, 'At least 1').max(500, 'At most 500'),
+  duration_minutes: z.number({ error: 'Enter a number' }).int().min(1, 'At least 1 minute').max(600, 'At most 600 minutes'),
+  pass_percent: z.number({ error: 'Enter a number' }).min(0).max(100),
   max_attempts: z.string().refine((v) => v === '' || (/^\d+$/.test(v) && +v >= 1 && +v <= 100), 'Leave blank for unlimited, or 1–100'),
   shuffle_questions: z.boolean(),
   allow_review: z.boolean(),
@@ -78,9 +78,14 @@ function SettingsTab({ exam, locked }: { exam: MockExamRow; locked: boolean }) {
   return (
     <Card>
       <CardBody>
-        {locked && <Alert tone="info" className="mb-5" title="Settings are locked">Move the exam back to draft to change its settings. This protects results already recorded.</Alert>}
+        {locked && (
+          <Alert tone="info" className="mb-5" title="Scoring settings are locked">
+            Question count, duration, pass mark, attempt limit and question order can only change in draft, so results already recorded stay fair.
+            You can still edit the wording, availability window and review options.
+          </Alert>
+        )}
         <form onSubmit={onSubmit} noValidate>
-          <fieldset disabled={locked} className="grid gap-5 sm:grid-cols-2">
+          <div className="grid gap-5 sm:grid-cols-2">
             <Field label="Title" htmlFor="x-title" error={errors.title?.message} required className="sm:col-span-2"><Input id="x-title" {...register('title')} /></Field>
             <Field label="Short description" htmlFor="x-desc" error={errors.description?.message} className="sm:col-span-2" hint="Shown on the student exam list.">
               <Textarea id="x-desc" rows={2} {...register('description')} />
@@ -88,18 +93,30 @@ function SettingsTab({ exam, locked }: { exam: MockExamRow; locked: boolean }) {
             <Field label="Instructions" htmlFor="x-instr" error={errors.instructions?.message} className="sm:col-span-2" hint="Shown before the student starts.">
               <Textarea id="x-instr" rows={4} {...register('instructions')} />
             </Field>
-            <Field label="Number of questions" htmlFor="x-count" error={errors.question_count?.message} required hint="Default 200">
-              <Input id="x-count" type="number" min={1} max={500} {...register('question_count')} />
-            </Field>
-            <Field label="Duration (minutes)" htmlFor="x-dur" error={errors.duration_minutes?.message} required>
-              <Input id="x-dur" type="number" min={1} max={600} {...register('duration_minutes')} />
-            </Field>
-            <Field label="Pass mark (%)" htmlFor="x-pass" error={errors.pass_percent?.message} required>
-              <Input id="x-pass" type="number" min={0} max={100} step="0.5" {...register('pass_percent')} />
-            </Field>
-            <Field label="Attempts allowed per student" htmlFor="x-max" error={errors.max_attempts?.message} hint="Blank = unlimited">
-              <Input id="x-max" inputMode="numeric" {...register('max_attempts')} />
-            </Field>
+            {locked ? (
+              <DescriptionList className="sm:col-span-2" items={[
+                { label: 'Number of questions', value: exam.question_count },
+                { label: 'Duration', value: formatMinutes(exam.duration_minutes) },
+                { label: 'Pass mark', value: `${Number(exam.pass_percent)}%` },
+                { label: 'Attempts allowed per student', value: exam.max_attempts ?? 'Unlimited' },
+                { label: 'Question order', value: exam.shuffle_questions ? 'Shuffled for each attempt' : 'Fixed' },
+              ]} />
+            ) : (
+              <>
+                <Field label="Number of questions" htmlFor="x-count" error={errors.question_count?.message} required hint="Default 200">
+                  <Input id="x-count" type="number" min={1} max={500} {...register('question_count', { valueAsNumber: true })} />
+                </Field>
+                <Field label="Duration (minutes)" htmlFor="x-dur" error={errors.duration_minutes?.message} required>
+                  <Input id="x-dur" type="number" min={1} max={600} {...register('duration_minutes', { valueAsNumber: true })} />
+                </Field>
+                <Field label="Pass mark (%)" htmlFor="x-pass" error={errors.pass_percent?.message} required>
+                  <Input id="x-pass" type="number" min={0} max={100} step="0.5" {...register('pass_percent', { valueAsNumber: true })} />
+                </Field>
+                <Field label="Attempts allowed per student" htmlFor="x-max" error={errors.max_attempts?.message} hint="Blank = unlimited">
+                  <Input id="x-max" inputMode="numeric" {...register('max_attempts')} />
+                </Field>
+              </>
+            )}
             <Field label="Available from" htmlFor="x-from" error={errors.available_from?.message} hint="Optional">
               <Input id="x-from" type="datetime-local" {...register('available_from')} />
             </Field>
@@ -107,17 +124,16 @@ function SettingsTab({ exam, locked }: { exam: MockExamRow; locked: boolean }) {
               <Input id="x-until" type="datetime-local" {...register('available_until')} />
             </Field>
             <div className="space-y-3 sm:col-span-2">
-              <Checkbox {...register('shuffle_questions')} label="Shuffle question order for each attempt" />
+              {!locked && <Checkbox {...register('shuffle_questions')} label="Shuffle question order for each attempt" />}
               <Checkbox {...register('allow_review')} label="Allow students to review answers after submitting" description="When off, students only see their score and subject breakdown." />
-              <Checkbox {...register('show_explanations')} disabled={!allowReview} label="Show correct answers and explanations in review" />
+              {/* Not rendered (rather than disabled) when review is off: disabled inputs submit as undefined. */}
+              {allowReview && <Checkbox {...register('show_explanations')} label="Show correct answers and explanations in review" />}
             </div>
-          </fieldset>
-          {!locked && (
-            <div className="mt-6 flex justify-end gap-3 border-t border-ice-200 pt-5">
-              <Button type="button" variant="outline" disabled={!isDirty} onClick={() => reset(fromExam(exam))}>Discard changes</Button>
-              <Button type="submit" loading={isSubmitting}>Save settings</Button>
-            </div>
-          )}
+          </div>
+          <div className="mt-6 flex justify-end gap-3 border-t border-ice-200 pt-5">
+            <Button type="button" variant="outline" disabled={!isDirty} onClick={() => reset(fromExam(exam))}>Discard changes</Button>
+            <Button type="submit" loading={isSubmitting} disabled={locked && !isDirty}>Save settings</Button>
+          </div>
         </form>
       </CardBody>
     </Card>

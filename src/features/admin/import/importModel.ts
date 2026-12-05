@@ -3,7 +3,7 @@
  * validation. The database repeats every check (admin_import_questions), so
  * this layer exists to give immediate, row-level feedback in the preview.
  */
-import type { ImportError, ImportRowPayload } from '@/types/domain';
+import type { ImportedRow, ImportError, ImportRowPayload } from '@/types/domain';
 
 export type ImportField =
   | 'subject' | 'topic' | 'stem' | 'option_a' | 'option_b' | 'option_c' | 'option_d'
@@ -191,6 +191,15 @@ function csvEscape(value: string) {
 
 export function templateCsv() {
   return [TEMPLATE_HEADERS, TEMPLATE_EXAMPLE].map((r) => r.map(csvEscape).join(',')).join('\r\n');
+}
+
+/** One CSV covering every row of an import: what was imported (with the new question ID) and what was rejected and why. */
+export function importReportCsv(imported: ImportedRow[], errors: ImportError[]) {
+  const rows: { row: number; cells: string[] }[] = [
+    ...imported.map((r) => ({ row: r.row, cells: [String(r.row), 'Imported', r.question_id, '', r.stem] })),
+    ...errors.map((e) => ({ row: e.row, cells: [String(e.row), 'Rejected', '', e.field, e.message] })),
+  ].sort((a, b) => a.row - b.row);
+  return [['Row', 'Outcome', 'Question ID', 'Field', 'Details'], ...rows.map((r) => r.cells)].map((r) => r.map(csvEscape).join(',')).join('\r\n');
 }
 
 export function errorsToCsv(errors: ImportError[]) {

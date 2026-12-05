@@ -16,6 +16,7 @@
 - Time is measured on the server: `expires_at` is set at start, and answers are accepted only until then plus a 20-second network grace.
 - Students cannot write to `exam_attempts` or `exam_answers` directly. Scoring happens in `finalize_exam_attempt`, which cannot be called by clients. Submission is idempotent, and a submitted attempt cannot be modified.
 - Expired attempts are auto-submitted lazily, or by `finalize_all_expired_attempts` (cron or admin).
+- Once an exam leaves draft, a trigger (`mock_exams_settings_lock`, migration `0900`) rejects changes to its duration, question count, pass mark, attempt limit and question order, so students who sat the same exam were scored under the same rules. Wording, availability window and review options stay editable. To change scoring, move the exam back to draft first.
 
 ## Role management
 - `provision_owner()` is callable only from the SQL Editor.
@@ -26,7 +27,7 @@
   - the owner's role can change only through `transfer_ownership()`.
 - `transfer_ownership()`: only the owner may call it, and only towards an active administrator. The previous owner becomes an administrator.
 - Suspending an account (`admin_set_user_status`) immediately blocks every RLS policy and RPC for that user, because the role helpers require `status = 'active'`.
-- Every role change, ownership transfer and account status change is written to `audit_log`, which only admins can read and which nobody can write directly. Each bulk import is recorded, with its error report, in `question_imports`.
+- Every role change, ownership transfer and account status change is written to `audit_log`, which only admins can read and which nobody can write directly. Each bulk import is recorded in `question_imports` with its error report and, since migration `0800`, the row number and new question ID of every row that was imported.
 
 ## Contact form abuse protection
 `submit_contact_message()`:
@@ -35,11 +36,25 @@
 
 Anonymous users cannot read or write the table directly.
 
+## Browser hardening
+`vercel.json` and `public/_headers` send:
+- a Content Security Policy: scripts from the site itself only, network access only to the site and `*.supabase.co`, no framing, no plugins;
+- `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, a strict `Referrer-Policy`, HSTS and a restrictive `Permissions-Policy`.
+
+The production build was served under this policy and exercised in a browser, with no CSP violations.
+
+## Secrets
+- The built JavaScript contains only the public Supabase URL and anon key. The release check searched both builds for the service-role key, the JWT secret and the database passwords of the test stack, and found none of them.
+- The e2e stack generates its own random secrets into git-ignored files (`e2e/stack/.env`, `e2e/.env.e2e`).
+
 ## Verified by tests
-`supabase/tests/database.test.sql` makes 114 assertions, covering among others:
+`supabase/tests/database.test.sql` makes 116 assertions, covering among others:
 - self-promotion via metadata or a direct table write;
 - answer-key leakage;
 - cross-student data access;
 - exam tampering after submission or after the time limit;
 - import rollback;
-- ownership transfer and revocation of developer access.
+- ownership transfer and revocation of developer access;
+- the exam settings lock.
+
+The Playwright suite in `e2e/` repeats the critical paths through the real UI and API against a local Supabase-compatible stack. See `docs/TESTING.md`.

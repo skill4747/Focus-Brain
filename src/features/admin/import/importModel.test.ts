@@ -80,3 +80,16 @@ describe('helpers', () => {
     expect(csv).toContain('"Has ""quotes"", commas"');
   });
 });
+
+describe('importReportCsv', () => {
+  it('lists imported and rejected rows in spreadsheet order', async () => {
+    const { importReportCsv } = await import('./importModel');
+    const csv = importReportCsv(
+      [{ row: 2, question_id: 'q-1', stem: 'First' }, { row: 4, question_id: 'q-2', stem: 'Third' }],
+      [{ row: 3, field: 'correct', message: 'Correct answer is required.' }],
+    ).split('\r\n');
+    expect(csv[0]).toBe('Row,Outcome,Question ID,Field,Details');
+    expect(csv.slice(1).map((l) => l.split(',')[1])).toEqual(['Imported', 'Rejected', 'Imported']);
+    expect(csv[1]).toContain('q-1');
+  });
+});

@@ -91,7 +91,7 @@ export function StatCard({ label, value, hint, icon, tone = 'brand', className }
     warning: 'bg-amber-50 text-amber-700',
   };
   return (
-    <div className={cn('rounded-2xl border border-ice-200 bg-white p-5 shadow-card', className)}>
+    <div role="group" aria-label={typeof label === 'string' ? label : undefined} className={cn('rounded-2xl border border-ice-200 bg-white p-5 shadow-card', className)}>
       <div className="flex items-start justify-between gap-3">
         <p className="text-[13px] font-medium text-ink-muted">{label}</p>
         {icon && <span className={cn('flex h-8 w-8 items-center justify-center rounded-lg', toneMap[tone])}>{icon}</span>}

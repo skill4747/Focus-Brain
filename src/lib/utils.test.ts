@@ -31,3 +31,13 @@ describe('utils', () => {
     expect(truncate('abc', 4)).toBe('abc');
   });
 });
+
+describe('plural', () => {
+  it('pluralises counts', async () => {
+    const { plural } = await import('./utils');
+    expect(plural(1, 'question')).toBe('1 question');
+    expect(plural(5, 'question')).toBe('5 questions');
+    expect(plural(0, 'attempt')).toBe('0 attempts');
+    expect(plural(2, 'study day', 'study days')).toBe('2 study days');
+  });
+});

@@ -9,7 +9,7 @@ import {
 import { SUBJECT_ICONS, SubjectIcon } from '@/components/brand/SubjectIcon';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
-import { cn, slugify } from '@/lib/utils';
+import { cn, slugify, plural } from '@/lib/utils';
 import type { SubjectCategory, SubjectRow, TopicRow } from '@/types/database';
 import { useAdminSubjects, useDeleteEntity, useSaveSubject, useSaveTopic, type AdminSubject } from '../api';
 
@@ -17,7 +17,7 @@ const baseSchema = {
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(120),
   slug: z.string().trim().min(1, 'Slug is required').max(120).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Lowercase letters, numbers and single hyphens only'),
   description: z.string().trim().max(2000),
-  sort_order: z.coerce.number().int().min(-10000).max(10000),
+  sort_order: z.number({ error: 'Enter a number' }).int().min(-10000).max(10000),
   is_published: z.boolean(),
 };
 const subjectSchema = z.object({ ...baseSchema, category: z.enum(['clinical', 'basic', 'other']), icon: z.string() });
@@ -66,7 +66,7 @@ function SubjectForm({ initial, onClose }: { initial: SubjectRow | null; onClose
           </Select>
         </Field>
         <Field label="Display order" htmlFor="s-order" error={errors.sort_order?.message} hint="Lower numbers appear first">
-          <Input id="s-order" type="number" {...register('sort_order')} />
+          <Input id="s-order" type="number" {...register('sort_order', { valueAsNumber: true })} />
         </Field>
         <fieldset className="sm:col-span-2">
           <legend className="mb-2 text-[13px] font-medium text-ink-soft">Icon</legend>
@@ -118,7 +118,7 @@ function TopicForm({ subject, initial, onClose }: { subject: AdminSubject; initi
           <Textarea id="t-desc" rows={2} {...register('description')} />
         </Field>
         <Field label="Display order" htmlFor="t-order" error={errors.sort_order?.message}>
-          <Input id="t-order" type="number" {...register('sort_order')} />
+          <Input id="t-order" type="number" {...register('sort_order', { valueAsNumber: true })} />
         </Field>
         <Checkbox {...register('is_published')} label="Visible to students" />
       </form>
@@ -186,7 +186,7 @@ export default function SubjectsAdminPage() {
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700"><SubjectIcon name={s.icon} className="h-[18px] w-[18px]" /></span>
                     <span className="min-w-0">
                       <span className="block truncate font-medium text-ink">{s.name}</span>
-                      <span className="block text-xs text-ink-muted">{s.topics.length} topics · {qCount} questions · order {s.sort_order}</span>
+                      <span className="block text-xs text-ink-muted">{plural(s.topics.length, 'topic')} · {plural(qCount, 'question')} · order {s.sort_order}</span>
                     </span>
                   </button>
                   {!s.is_published && <Badge tone="muted">Hidden</Badge>}
@@ -201,7 +201,7 @@ export default function SubjectsAdminPage() {
                     <ul className="space-y-1.5">
                       {s.topics.map((t) => (
                         <li key={t.id} className="flex items-center gap-3 rounded-lg bg-white px-4 py-2.5 ring-1 ring-ice-200">
-                          <span className="min-w-0 flex-1 truncate text-sm text-ink">{t.name}<span className="ml-2 text-xs text-ink-faint">{t.questions[0]?.count ?? 0} questions</span></span>
+                          <span className="min-w-0 flex-1 truncate text-sm text-ink">{t.name}<span className="ml-2 text-xs text-ink-faint">{plural(t.questions[0]?.count ?? 0, 'question')}</span></span>
                           {!t.is_published && <Badge tone="muted">Hidden</Badge>}
                           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => toggleVisibility('topic', t, s)} aria-label={t.is_published ? `Hide ${t.name}` : `Show ${t.name}`}>{t.is_published ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</Button>
                           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setTopicModal({ subject: s, initial: t })} aria-label={`Edit ${t.name}`}><Pencil className="h-3.5 w-3.5" /></Button>

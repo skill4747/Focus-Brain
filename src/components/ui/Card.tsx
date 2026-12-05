@@ -2,7 +2,8 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('rounded-2xl border border-ice-200 bg-white shadow-card', className)} {...props} />;
+  // min-w-0 lets wide tables scroll inside the card instead of stretching grid columns past the viewport.
+  return <div className={cn('min-w-0 rounded-2xl border border-ice-200 bg-white shadow-card', className)} {...props} />;
 }
 
 export function CardHeader({ title, description, action, className }: { title: ReactNode; description?: ReactNode; action?: ReactNode; className?: string }) {

@@ -94,3 +94,8 @@ export function randomSeed() {
 export function truncate(text: string, max: number) {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
+
+/** "1 question", "5 questions" — irregular plurals can be passed explicitly. */
+export function plural(count: number, singular: string, pluralForm = `${singular}s`) {
+  return `${formatNumber(count)} ${count === 1 ? singular : pluralForm}`;
+}
