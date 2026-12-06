@@ -507,6 +507,25 @@ reset role;
 select tests.ok((select count(*) from public.audit_log where action in ('media.created', 'media.deleted')) = 4, 'image changes are audited');
 
 -- ---------------------------------------------------------------------------
+-- Bulk edit of subject / topic / difficulty
+-- ---------------------------------------------------------------------------
+select tests.login('00000000-0000-0000-0000-000000000051');
+set role authenticated;
+select tests.throws($$select public.admin_bulk_update_questions(array[(select v::uuid from tests.ctx where k = 'q6')], '{"difficulty":"hard"}')$$, 'permission', 'students cannot bulk-edit questions');
+reset role;
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+set role authenticated;
+select tests.ok(public.admin_bulk_update_questions(array[(select v::uuid from tests.ctx where k = 'q6')], '{"difficulty":"hard"}') = 1, 'staff set difficulty in bulk');
+select tests.throws(format($$select public.admin_bulk_update_questions(array['%s'::uuid], jsonb_build_object('subject_id', (select id from public.subjects where slug = 'physiology'), 'topic_id', '%s'))$$,
+  (select v from tests.ctx where k = 'q6'), (select t.id from public.topics t join public.subjects s on s.id = t.subject_id where s.slug = 'anatomy' limit 1)),
+  'does not belong', 'topic must belong to the chosen subject');
+select public.admin_bulk_update_questions(array[(select v::uuid from tests.ctx where k = 'q6')], jsonb_build_object('subject_id', (select id from public.subjects where slug = 'pathology')));
+reset role;
+select tests.ok((select s.slug = 'pathology' and q.topic_id is null and q.difficulty = 'hard' from public.questions q join public.subjects s on s.id = q.subject_id where q.id = (select v::uuid from tests.ctx where k = 'q6')),
+  'question moved to another subject; old topic cleared, difficulty kept');
+select tests.ok((select count(*) from public.audit_log where action = 'questions.bulk_updated') = 2, 'bulk edits are audited');
+
+-- ---------------------------------------------------------------------------
 -- Suspension, ownership transfer and developer revocation
 -- ---------------------------------------------------------------------------
 select tests.login('00000000-0000-0000-0000-00000000000d');

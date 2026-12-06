@@ -39,8 +39,8 @@ export function QuestionFigures({ items, className, compact = false }: { items: 
         const src = broken.has(item.path) ? undefined : urls.data?.[item.path];
         const failed = urls.isError || (urls.isSuccess && !src);
         return (
-          <figure key={`${item.asset_id}-${item.placement}`} className="min-w-0">
-            <div className="relative overflow-hidden rounded-xl border border-ice-200 bg-paper">
+          <figure key={`${item.asset_id}-${item.placement}`} className="group min-w-0 rounded-2xl bg-white p-2 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_8px_24px_-12px_rgba(15,23,42,0.18)] ring-1 ring-ice-200/80">
+            <div className="relative overflow-hidden rounded-xl bg-gradient-to-b from-paper to-ice-50/70">
               {src ? (
                 <img
                   src={src}
@@ -51,7 +51,7 @@ export function QuestionFigures({ items, className, compact = false }: { items: 
                   decoding="async"
                   onClick={() => setOpen(item)}
                   onError={() => setBroken((b) => new Set(b).add(item.path))}
-                  className={cn('mx-auto h-auto w-auto max-w-full cursor-zoom-in object-contain', compact ? 'max-h-56' : 'max-h-[26rem]')}
+                  className={cn('mx-auto h-auto w-auto max-w-full cursor-zoom-in object-contain transition-transform duration-300 ease-out group-hover:scale-[1.015]', compact ? 'max-h-56' : 'max-h-[26rem]')}
                 />
               ) : (
                 <div
@@ -65,14 +65,15 @@ export function QuestionFigures({ items, className, compact = false }: { items: 
                 <button
                   type="button"
                   onClick={() => setOpen(item)}
-                  className="absolute right-2 top-2 rounded-md bg-white/90 p-1.5 text-ink-muted shadow-sm hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                  className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[11.5px] font-medium text-ink-soft shadow-sm ring-1 ring-ice-200 backdrop-blur transition hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
                   aria-label={`Enlarge image: ${item.title}`}
                 >
-                  <Maximize2 className="h-3.5 w-3.5" aria-hidden />
+                  <Maximize2 className="h-3 w-3" aria-hidden /><span aria-hidden>Enlarge</span>
                 </button>
               )}
             </div>
-            <figcaption className="mt-1.5 space-y-0.5 px-0.5">
+            <figcaption className="space-y-0.5 px-2 pb-1 pt-2">
+              <p className="text-[13px] font-medium leading-5 text-ink">{item.title}</p>
               {item.caption && <p className="text-[13px] leading-5 text-ink-soft">{item.caption}</p>}
               <Credit item={item} />
             </figcaption>

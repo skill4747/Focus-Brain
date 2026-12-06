@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Archive, Eye, EyeOff, FilePlus2, FileQuestion, Trash2, Upload } from 'lucide-react';
+import { Archive, Download, Eye, EyeOff, FilePlus2, FileQuestion, PencilLine, Trash2, Upload } from 'lucide-react';
 import {
   Button, ButtonLink, Card, ConfirmDialog, DifficultyBadge, EmptyState, ErrorState, PageHeader, Pagination, SearchInput, Select, SkeletonRows,
   StatusBadge, TBody, THead, Table, Td, Th, Tr, useToast,
@@ -9,7 +9,10 @@ import { useDebounce } from '@/hooks/useDebounce';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { cn, formatRelative, truncate } from '@/lib/utils';
 import type { ContentStatus, DifficultyLevel } from '@/types/database';
-import { useAdminQuestions, useAdminSubjects, useDeleteQuestions, useSetQuestionStatus } from '../api';
+import { downloadFile, downloadXlsx } from '@/lib/download';
+import { fetchQuestionsForExport, useAdminQuestions, useAdminSubjects, useDeleteQuestions, useSetQuestionStatus } from '../api';
+import { BulkEditDialog } from '../components/BulkEditDialog';
+import { EXPORT_HEADERS, exportRows, rowsToCsv } from '../import/importModel';
 
 type BulkAction = { kind: 'status'; status: ContentStatus } | { kind: 'delete' };
 
@@ -25,6 +28,8 @@ export default function QuestionsPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [action, setAction] = useState<BulkAction | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [exporting, setExporting] = useState<'xlsx' | 'csv' | null>(null);
   const pageSize = 25;
   const debounced = useDebounce(search, 350);
 
@@ -56,6 +61,24 @@ export default function QuestionsPage() {
     }
   }
 
+  /** Selected questions, or every question matching the filters when none is selected. */
+  async function runExport(format: 'xlsx' | 'csv') {
+    setExporting(format);
+    try {
+      const list = await fetchQuestionsForExport({ search: debounced, subjectId, topicId, status, difficulty }, selected.size ? [...selected] : undefined);
+      if (!list.length) { toast.error('Nothing to export'); return; }
+      const rows = exportRows(list);
+      const name = `focus-brain-questions-${new Date().toISOString().slice(0, 10)}`;
+      if (format === 'xlsx') await downloadXlsx(`${name}.xlsx`, EXPORT_HEADERS, rows, ['Question', 'Explanation']);
+      else downloadFile(`${name}.csv`, '\uFEFF' + rowsToCsv(EXPORT_HEADERS, rows), 'text/csv;charset=utf-8');
+      toast.success(`${list.length} question${list.length === 1 ? '' : 's'} exported`);
+    } catch (e) {
+      toast.fromError(e, 'Export failed');
+    } finally {
+      setExporting(null);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -64,6 +87,11 @@ export default function QuestionsPage() {
         description="Create, edit, preview and publish MCQs. Only published questions are visible to students."
         actions={
           <>
+            <Button variant="outline" loading={exporting === 'xlsx'} leftIcon={<Download className="h-4 w-4" />} onClick={() => runExport('xlsx')}
+              title={selected.size ? 'Export the selected questions' : 'Export all questions matching the filters'}>
+              Export{selected.size ? ` ${selected.size}` : ''} to Excel
+            </Button>
+            <Button variant="ghost" loading={exporting === 'csv'} onClick={() => runExport('csv')}>CSV</Button>
             <ButtonLink to="/admin/import" variant="outline" leftIcon={<Upload className="h-4 w-4" />}>Bulk import</ButtonLink>
             <ButtonLink to="/admin/questions/new" leftIcon={<FilePlus2 className="h-4 w-4" />}>New question</ButtonLink>
           </>
@@ -102,6 +130,7 @@ export default function QuestionsPage() {
             <Button size="sm" variant="outline" leftIcon={<Eye className="h-4 w-4" />} onClick={() => setAction({ kind: 'status', status: 'published' })}>Publish</Button>
             <Button size="sm" variant="outline" leftIcon={<EyeOff className="h-4 w-4" />} onClick={() => setAction({ kind: 'status', status: 'draft' })}>Unpublish</Button>
             <Button size="sm" variant="outline" leftIcon={<Archive className="h-4 w-4" />} onClick={() => setAction({ kind: 'status', status: 'archived' })}>Archive</Button>
+            <Button size="sm" variant="outline" leftIcon={<PencilLine className="h-4 w-4" />} onClick={() => setEditing(true)}>Subject / difficulty</Button>
             <Button size="sm" variant="danger" leftIcon={<Trash2 className="h-4 w-4" />} onClick={() => setAction({ kind: 'delete' })}>Delete</Button>
             <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
           </div>
@@ -164,6 +193,13 @@ export default function QuestionsPage() {
           </>
         )}
       </Card>
+
+      <BulkEditDialog
+        ids={[...selected]}
+        open={editing}
+        onClose={() => setEditing(false)}
+        onDone={(n) => { toast.success(`${n} question${n === 1 ? '' : 's'} updated`); setSelected(new Set()); }}
+      />
 
       <ConfirmDialog
         open={!!action}

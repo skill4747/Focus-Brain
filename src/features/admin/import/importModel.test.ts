@@ -108,3 +108,20 @@ describe('importReportCsv', () => {
     expect(csv[1]).toContain('q-1');
   });
 });
+
+describe('exportRows', () => {
+  it('writes questions in the template layout, re-readable by the import', async () => {
+    const { exportRows, EXPORT_HEADERS, autoMap: map, buildRows: build } = await import('./importModel');
+    const rows = exportRows([{
+      id: 'q1', stem: 'Which nerve supplies the deltoid muscle?', status: 'published', difficulty: 'easy',
+      subject: { name: 'Anatomy' }, topic: null,
+      question_options: [{ label: 'B', body: 'Radial' }, { label: 'A', body: 'Axillary' }, { label: 'C', body: 'Ulnar' }, { label: 'D', body: 'Median' }],
+      question_keys: [{ correct_option: 'A', explanation: 'Axillary nerve (C5, C6).' }],
+      question_references: [{ citation: 'Ref two', url: null, sort_order: 2 }, { citation: 'Ref one', url: 'https://example.org', sort_order: 1 }],
+    }]);
+    expect(rows[0]).toHaveLength(EXPORT_HEADERS.length);
+    const [back] = build(rows, map(EXPORT_HEADERS));
+    expect(back).toMatchObject({ subject: 'Anatomy', option_a: 'Axillary', option_b: 'Radial', correct: 'A', difficulty: 'easy', status: 'published' });
+    expect(back.references).toBe('Ref one (https://example.org) | Ref two');
+  });
+});

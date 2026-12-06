@@ -36,7 +36,7 @@ npm run e2e                # builds dist-e2e against the stack, serves it on :41
 npm run e2e:stack:down     # remove containers and volumes
 ```
 
-The specs share data and run in order (`01` → `08`), so always run the whole suite. Each run uses unique e-mail addresses and markers, so repeated runs on the same stack don't collide. Screenshots of every page at every viewport are written to `e2e/results/screens/`.
+The specs share data and run in order (`01` → `09`), so always run the whole suite. Each run uses unique e-mail addresses and markers, so repeated runs on the same stack don't collide. Screenshots of every page at every viewport are written to `e2e/results/screens/`.
 
 ### Performance check (optional)
 ```bash
@@ -51,10 +51,10 @@ The seed loads 20,000 published questions, 3,000 students and about 300,000 prac
 |---|---|
 | `npm run typecheck` | pass |
 | `npm run lint` | 0 errors; 5 warnings (`react-refresh/only-export-components` in 5 files that export a helper alongside a component; affects dev hot-reload only) |
-| `npm test` | 66 / 66 pass (Vitest 4.1.12) |
+| `npm test` | 71 / 71 pass (Vitest 4.1.12) |
 | `npm run build` | pass |
-| `npm run test:db` | 152 / 152 pass |
-| `npm run e2e` | **53 / 53 pass, 0 skipped** (4.3 min), including Storage upload and retrieval |
+| `npm run test:db` | 157 / 157 pass |
+| `npm run e2e` | **56 / 56 pass, 0 skipped** (4.4 min), including Storage upload and retrieval, text/Word import, bulk edit, Excel export and duplicate |
 | Secrets in bundle | service-role key, JWT secret and DB passwords absent from `dist/` and `dist-e2e/` |
 | `npm audit --omit=dev` | 4 moderate findings, unchanged from 2026-12-05: one advisory (minimatch ReDoS via `write-excel-file → archiver-node`), in code that is not in the browser bundle. The only new package in this pass is `tsx`, a dev dependency. |
 

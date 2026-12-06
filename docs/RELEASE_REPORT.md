@@ -6,6 +6,13 @@ Date: 2026-12-05, updated 2026-12-06 (see the update section below).
 
 ---
 
+## Update 2026-12-06 (2): admin tools
+
+- **More ways to add MCQs.** Bulk import now takes, besides Excel/CSV: a Word (.docx) or text (.txt) file, or text pasted into the page. Questions are written as numbered items with options `A.`–`D.` (`E.` optional) and `Answer: X` (or a `*` on the correct option), with optional `Explanation:`, `Topic:`, `Difficulty:`, `Reference:` and `Subject:` lines. The text goes through the same validation, duplicate check and server-side import as a spreadsheet. Word's automatic list numbering is not part of the document text, so numbers and letters must be typed. Word files are read with `mammoth` (new dependency, loaded only on the import page).
+- **Admin control of the question bank.** Bulk edit of subject, topic and difficulty for up to 500 selected questions (new function `admin_bulk_update_questions`, staff only, audited), next to the existing bulk publish/unpublish/archive/delete. Export of the selected questions, or all questions matching the filters, to Excel or CSV in the import template layout (so an export can be edited and re-imported). Duplicate a question from the editor.
+- **Images.** Question images are shown on a white card with a title, a visible "Enlarge" control and the credit line.
+- Results on a fresh local stack: unit 71/71, database 157/157, e2e 56/56, typecheck and build pass, lint 0 errors. These are local-stack results; the live Supabase project has not been tested.
+
 ## Update 2026-12-06: production completion pass
 
 This pass completed the production feature set, with no demo or presentation-only content. An earlier draft of a demo environment, with 45 unverified sample MCQs and a demo banner, was **removed before commit**. Nothing from it is in the repository or in the question bank.

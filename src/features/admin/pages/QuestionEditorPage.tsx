@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Archive, ArrowDown, ArrowLeft, ArrowUp, Eye, EyeOff, ImagePlus, Plus, RotateCcw, Save, Send, Trash2 } from 'lucide-react';
+import { Archive, ArrowDown, ArrowLeft, ArrowUp, Copy, Eye, EyeOff, ImagePlus, Plus, RotateCcw, Save, Send, Trash2 } from 'lucide-react';
 import {
-  Alert, Badge, Button, Card, CardBody, CardHeader, ConfirmDialog, DescriptionList, ErrorState, Field, Input, Modal, PageHeader,
+  Alert, Badge, Button, ButtonLink, Card, CardBody, CardHeader, ConfirmDialog, DescriptionList, ErrorState, Field, Input, Modal, PageHeader,
   PageLoader, Select, StatusBadge, Textarea, useToast,
 } from '@/components/ui';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -29,11 +29,14 @@ const empty: QuestionFormValues = {
 export default function QuestionEditorPage() {
   const { id } = useParams();
   const isNew = !id;
+  // "Duplicate" opens a new question pre-filled from an existing one.
+  const [params] = useSearchParams();
+  const copyId = isNew ? params.get('copy') : null;
   useDocumentTitle(isNew ? 'New question' : 'Edit question');
   const navigate = useNavigate();
   const toast = useToast();
   const subjects = useAdminSubjects();
-  const question = useAdminQuestion(id);
+  const question = useAdminQuestion(id ?? copyId ?? undefined);
   const save = useSaveQuestion();
   const setStatus = useSetQuestionStatus();
   const del = useDeleteQuestions();
@@ -59,7 +62,8 @@ export default function QuestionEditorPage() {
       subject_id: q.subject_id,
       topic_id: q.topic_id ?? '',
       difficulty: (q.difficulty ?? '') as QuestionFormValues['difficulty'],
-      stem: q.stem,
+      // A copy needs different text: identical questions are rejected as duplicates.
+      stem: copyId ? `[Copy] ${q.stem}`.slice(0, 5000) : q.stem,
       option_a: opt('A'), option_b: opt('B'), option_c: opt('C'), option_d: opt('D'), option_e: opt('E'),
       correct_option: (q.question_keys?.correct_option ?? undefined) as OptionLabel,
       explanation: q.question_keys?.explanation ?? '',
@@ -68,10 +72,10 @@ export default function QuestionEditorPage() {
         .sort((a, b) => (a.placement === b.placement ? a.position - b.position : a.placement === 'stem' ? -1 : 1))
         .map((m) => ({ asset_id: m.asset_id, placement: m.placement })),
     });
-  }, [question.data, reset]);
+  }, [question.data, reset, copyId]);
 
   const topics = useMemo(() => subjects.data?.find((s) => s.id === values.subject_id)?.topics ?? [], [subjects.data, values.subject_id]);
-  const currentStatus: ContentStatus = question.data?.status ?? 'draft';
+  const currentStatus: ContentStatus = isNew ? 'draft' : question.data?.status ?? 'draft';
   const assetById = useMemo(() => new Map((library.data ?? []).map((a) => [a.id, a])), [library.data]);
   const attachedPaths = (values.media ?? []).map((m) => assetById.get(m.asset_id)?.storage_path).filter((p): p is string => !!p);
   const thumbUrls = useSignedUrls(attachedPaths);
@@ -140,7 +144,7 @@ export default function QuestionEditorPage() {
       <Link to="/admin/questions" className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-muted hover:text-ink"><ArrowLeft className="h-4 w-4" aria-hidden />Question bank</Link>
       <PageHeader
         eyebrow="Content"
-        title={isNew ? 'New question' : 'Edit question'}
+        title={copyId ? 'Duplicate question' : isNew ? 'New question' : 'Edit question'}
         actions={
           <>
             <Button variant="outline" leftIcon={<Eye className="h-4 w-4" />} onClick={() => { setPreviewRevealed(false); setPreview(true); }}>Preview</Button>
@@ -156,6 +160,7 @@ export default function QuestionEditorPage() {
         }
       />
       {formError && <Alert tone="danger">{formError}</Alert>}
+      {copyId && <Alert tone="info">This is a copy. Change the question text (it starts with “[Copy]”) and anything else, then save. The original is not changed.</Alert>}
 
       <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
         <form className="space-y-6" onSubmit={(e) => e.preventDefault()} noValidate>
@@ -306,6 +311,7 @@ export default function QuestionEditorPage() {
                 </div>
               )}
               <p className="text-xs leading-5 text-ink-muted">Workflow: Draft → Preview → Publish. Only published questions appear to students.</p>
+              {!isNew && <ButtonLink to={`/admin/questions/new?copy=${id}`} variant="ghost" className="w-full" leftIcon={<Copy className="h-4 w-4" />}>Duplicate question</ButtonLink>}
             </CardBody>
           </Card>
           {!isNew && question.data && (

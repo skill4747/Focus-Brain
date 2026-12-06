@@ -508,3 +508,66 @@ export function useFinalizeExpired() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }),
   });
 }
+
+// ------------------------------------------------------------------ bulk edit & export
+export interface BulkQuestionChanges {
+  subject_id?: string;
+  topic_id?: string | null;
+  difficulty?: DifficultyLevel | null;
+}
+
+/** Move many questions to another subject/topic or set their difficulty (staff only). */
+export function useBulkUpdateQuestions() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ids, changes }: { ids: string[]; changes: BulkQuestionChanges }) =>
+      rpc<number>('admin_bulk_update_questions', { p_ids: ids, p_changes: changes as unknown as Json }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'questions'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'question'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'subjects'] });
+    },
+  });
+}
+
+export interface ExportedQuestion {
+  id: string;
+  stem: string;
+  status: ContentStatus;
+  difficulty: DifficultyLevel | null;
+  subject: { name: string } | null;
+  topic: { name: string } | null;
+  question_options: { label: OptionLabel; body: string }[];
+  question_keys: { correct_option: OptionLabel; explanation: string } | { correct_option: OptionLabel; explanation: string }[] | null;
+  question_references: { citation: string; url: string | null; sort_order: number }[];
+}
+
+/**
+ * Full questions (with answers and explanations) for export, either the given
+ * ids or everything matching the list filters. Read in pages of 500.
+ */
+export async function fetchQuestionsForExport(f: Omit<QuestionListFilters, 'page' | 'pageSize'>, ids?: string[]): Promise<ExportedQuestion[]> {
+  assertConfigured();
+  const out: ExportedQuestion[] = [];
+  const pageSize = 500;
+  for (let from = 0; ; from += pageSize) {
+    let q = supabase
+      .from('questions')
+      .select('id, stem, status, difficulty, subject:subjects(name), topic:topics(name), question_options(label, body), question_keys(correct_option, explanation), question_references(citation, url, sort_order)');
+    if (ids?.length) q = q.in('id', ids.slice(from, from + pageSize));
+    else {
+      if (f.subjectId) q = q.eq('subject_id', f.subjectId);
+      if (f.topicId) q = q.eq('topic_id', f.topicId);
+      if (f.status) q = q.eq('status', f.status);
+      if (f.difficulty) q = q.eq('difficulty', f.difficulty);
+      if (f.search.trim().length >= 2) q = q.ilike('stem', `%${escapeLike(f.search.trim())}%`);
+      q = q.range(from, from + pageSize - 1);
+    }
+    const { data, error } = await q.order('created_at', { ascending: true }).order('id');
+    if (error) throw error;
+    const rows = (data ?? []) as unknown as ExportedQuestion[];
+    out.push(...rows);
+    if (ids?.length ? from + pageSize >= ids.length : rows.length < pageSize) break;
+  }
+  return out;
+}

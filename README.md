@@ -1,6 +1,6 @@
 # Focus Brain by Dr. Ali
 
-A medical examination preparation platform: public website, student portal (MCQ practice, bookmarks, mistake review, analytics, timed mock exams) and an admin portal (question bank, Excel/CSV bulk import, subjects and topics, exam builder, students, messages, team and ownership).
+A medical examination preparation platform: public website, student portal (MCQ practice, bookmarks, mistake review, analytics, timed mock exams) and an admin portal (question bank with bulk edit and Excel export, bulk import from Excel/CSV, Word, text or pasted text, subjects and topics, exam builder, students, messages, team and ownership).
 
 **Stack:** React 19, TypeScript, Vite 7, Tailwind CSS 3, React Router 7, TanStack Query, React Hook Form and Zod, Lucide icons, Recharts, and Supabase (Postgres, Auth, Row Level Security).
 

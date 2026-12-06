@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, RotateCcw, UploadCloud, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardPaste, Download, FileSpreadsheet, FileText, RotateCcw, UploadCloud, XCircle } from 'lucide-react';
 import {
   Alert, Badge, Button, Card, CardBody, CardFooter, CardHeader, Checkbox, EmptyState, ErrorState, Field, PageHeader, Select, SkeletonRows,
-  StatCard, TBody, THead, Table, Td, Th, Tr, Tabs, useToast,
+  StatCard, TBody, THead, Table, Td, Th, Tr, Tabs, Textarea, Input, useToast,
 } from '@/components/ui';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { getErrorMessage } from '@/lib/errors';
@@ -11,7 +11,8 @@ import { cn, formatDateTime, truncate } from '@/lib/utils';
 import type { ContentStatus } from '@/types/database';
 import type { ImportError, ImportResult } from '@/types/domain';
 import { checkDuplicates, fetchImportReport, importQuestions, useAdminSubjects, useImportHistory } from '../api';
-import { ACCEPTED_EXTENSIONS, readSpreadsheet, type ParsedSheet } from '../import/fileReader';
+import { ACCEPTED_EXTENSIONS, MAX_FILE_BYTES, readSpreadsheet, type ParsedSheet } from '../import/fileReader';
+import { parseMcqText, readDocxText, TEXT_EXAMPLE } from '../import/textParser';
 import {
   IMPORT_FIELDS, MAX_IMPORT_ROWS, TEMPLATE_EXAMPLE, TEMPLATE_HEADERS, autoMap, buildRows, errorsToCsv, isBlankRow, missingRequired,
   templateCsv, validateRows, type ColumnMapping, type ValidatedRow, importReportCsv,
@@ -19,6 +20,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 
 type Step = 'upload' | 'map' | 'preview' | 'result';
+type Method = 'sheet' | 'document' | 'paste';
 
 function download(name: string, content: BlobPart, type: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -52,12 +54,19 @@ export default function ImportPage() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [step, setStep] = useState<Step>('upload');
-  const [file, setFile] = useState<File | null>(null);
   const [sheet, setSheet] = useState<ParsedSheet | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping>({});
   const [readError, setReadError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [method, setMethod] = useState<Method>('sheet');
+  const [source, setSource] = useState<'sheet' | 'text'>('sheet');
+  const [sourceName, setSourceName] = useState('');
+  const [pasted, setPasted] = useState('');
+  const [textSubject, setTextSubject] = useState('');
+  const [textTopic, setTextTopic] = useState('');
+  const [textDifficulty, setTextDifficulty] = useState('');
+  const docRef = useRef<HTMLInputElement>(null);
 
   const [createTopics, setCreateTopics] = useState(false);
   const [mode, setMode] = useState<'all_or_nothing' | 'valid_only'>('all_or_nothing');
@@ -71,7 +80,8 @@ export default function ImportPage() {
   const [importError, setImportError] = useState<string | null>(null);
 
   const dataRows = useMemo(() => (sheet ? sheet.rows.filter((r) => !isBlankRow(r)) : []), [sheet]);
-  const builtRows = useMemo(() => buildRows(dataRows, mapping), [dataRows, mapping]);
+  const firstRow = source === 'text' ? 1 : 2;
+  const builtRows = useMemo(() => buildRows(dataRows, mapping, firstRow), [dataRows, mapping, firstRow]);
   const validated: ValidatedRow[] = useMemo(() => {
     if (!subjects.data) return [];
     return validateRows(builtRows, {
@@ -85,9 +95,10 @@ export default function ImportPage() {
   const allErrors: ImportError[] = validated.flatMap((v) => v.errors);
 
   function reset() {
-    setStep('upload'); setFile(null); setSheet(null); setMapping({}); setReadError(null); setDuplicates(new Set());
-    setResult(null); setImportError(null); setPreviewFilter('all');
+    setStep('upload'); setSheet(null); setMapping({}); setReadError(null); setDuplicates(new Set());
+    setResult(null); setImportError(null); setPreviewFilter('all'); setSource('sheet'); setSourceName('');
     if (inputRef.current) inputRef.current.value = '';
+    if (docRef.current) docRef.current.value = '';
   }
 
   const handleFile = useCallback(async (f: File) => {
@@ -98,7 +109,8 @@ export default function ImportPage() {
       const rows = parsed.rows.filter((r) => !isBlankRow(r));
       if (!rows.length) throw new Error('The file has headers but no question rows.');
       if (rows.length > MAX_IMPORT_ROWS) throw new Error(`The file contains ${rows.length} rows. A single import may contain at most ${MAX_IMPORT_ROWS} rows — please split it.`);
-      setFile(f);
+      setSource('sheet');
+      setSourceName(f.name);
       setSheet(parsed);
       setMapping(autoMap(parsed.headers));
       setStep('map');
@@ -109,11 +121,47 @@ export default function ImportPage() {
     }
   }, []);
 
-  async function goToPreview() {
+  /** Text (pasted, .txt or Word): questions are read into the template columns and go straight to validation. */
+  async function handleText(text: string, name: string) {
+    setReadError(null);
+    if (!textSubject) { setReadError('Choose the subject for these questions first.'); return; }
+    const parsed = parseMcqText(text, { subject: textSubject, topic: textTopic.trim(), difficulty: textDifficulty });
+    const rows = parsed.rows.filter((r) => !isBlankRow(r));
+    if (!rows.length) { setReadError('No questions were found. Check that each question has options written as “A.”, “B.”, “C.”, “D.” on their own lines.'); return; }
+    if (rows.length > MAX_IMPORT_ROWS) { setReadError(`Found ${rows.length} questions. A single import may contain at most ${MAX_IMPORT_ROWS} — please split the text.`); return; }
+    const map = autoMap(parsed.headers);
+    setSource('text');
+    setSourceName(name);
+    setSheet(parsed);
+    setMapping(map);
+    await goToPreview(buildRows(rows, map, 1));
+  }
+
+  async function handleDocument(f: File) {
+    setReadError(null);
+    setReading(true);
+    try {
+      const name = f.name.toLowerCase();
+      if (f.size > MAX_FILE_BYTES) throw new Error('The file is larger than 10 MB. Please split it into smaller files.');
+      let text: string;
+      if (name.endsWith('.docx')) text = await readDocxText(f);
+      else if (name.endsWith('.txt')) text = await f.text();
+      else if (name.endsWith('.doc')) throw new Error('Old .doc files are not supported. In Word choose File → Save As → Word Document (.docx).');
+      else throw new Error('Upload a Word (.docx) or text (.txt) file.');
+      await handleText(text, f.name);
+    } catch (e) {
+      setReadError(getErrorMessage(e));
+    } finally {
+      setReading(false);
+      if (docRef.current) docRef.current.value = '';
+    }
+  }
+
+  async function goToPreview(rows = builtRows) {
     setStep('preview');
     setChecking(true);
     try {
-      const dups = await checkDuplicates(builtRows.map((r) => r.stem));
+      const dups = await checkDuplicates(rows.map((r) => r.stem));
       setDuplicates(new Set(dups.map((d) => d.index)));
     } catch (e) {
       toast.fromError(e, 'Duplicate check failed');
@@ -123,12 +171,12 @@ export default function ImportPage() {
   }
 
   async function runImport() {
-    if (!file) return;
+    if (!sourceName) return;
     setImporting(true);
     setImportError(null);
     try {
       // All rows are sent: the server re-validates and reports every rejected row.
-      const res = await importQuestions({ rows: builtRows, fileName: file.name, mode, createMissingTopics: createTopics, defaultStatus });
+      const res = await importQuestions({ rows: builtRows, fileName: sourceName, mode, createMissingTopics: createTopics, defaultStatus });
       setResult(res);
       setStep('result');
       qc.invalidateQueries({ queryKey: ['admin'] });
@@ -147,7 +195,7 @@ export default function ImportPage() {
       <PageHeader
         eyebrow="Content"
         title="Bulk import questions"
-        description="Upload an Excel (.xlsx) or CSV file. Every row is validated before anything is saved, and every problem is reported — nothing is silently skipped."
+        description="Add many MCQs at once from an Excel or CSV file, a Word or text file, or text pasted straight in. Every question is checked before anything is saved, and every problem is reported."
         actions={
           <>
             <Button variant="outline" leftIcon={<Download className="h-4 w-4" />} onClick={() => download('focus-brain-question-template.csv', '\uFEFF' + templateCsv(), 'text/csv;charset=utf-8')}>CSV template</Button>
@@ -170,6 +218,63 @@ export default function ImportPage() {
       {step === 'upload' && (
         <Card>
           <CardBody>
+            <Tabs
+              value={method}
+              onChange={(m) => { setMethod(m); setReadError(null); }}
+              className="mb-5 w-fit max-w-full"
+              items={[
+                { value: 'sheet', label: <span className="inline-flex items-center gap-1.5"><FileSpreadsheet className="h-4 w-4" aria-hidden />Excel / CSV</span> },
+                { value: 'document', label: <span className="inline-flex items-center gap-1.5"><FileText className="h-4 w-4" aria-hidden />Word / text file</span> },
+                { value: 'paste', label: <span className="inline-flex items-center gap-1.5"><ClipboardPaste className="h-4 w-4" aria-hidden />Paste text</span> },
+              ]}
+            />
+            {method !== 'sheet' && (
+              <div className="mb-5 grid gap-4 sm:grid-cols-3">
+                <Field label="Subject" htmlFor="txt-subject" required hint="Used unless a question has its own “Subject:” line">
+                  <Select id="txt-subject" value={textSubject} onChange={(e) => setTextSubject(e.target.value)}>
+                    <option value="">Choose a subject…</option>
+                    {subjects.data?.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
+                  </Select>
+                </Field>
+                <Field label="Topic" htmlFor="txt-topic" hint="Optional; or a “Topic:” line per question">
+                  <Input id="txt-topic" value={textTopic} onChange={(e) => setTextTopic(e.target.value)} maxLength={120} />
+                </Field>
+                <Field label="Difficulty" htmlFor="txt-difficulty" hint="Optional default">
+                  <Select id="txt-difficulty" value={textDifficulty} onChange={(e) => setTextDifficulty(e.target.value)}>
+                    <option value="">Not set</option>
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                  </Select>
+                </Field>
+              </div>
+            )}
+            {method === 'paste' && (
+              <div className="space-y-3">
+                <Field label="Questions" htmlFor="txt-paste" hint="Paste one or more MCQs in the format shown below.">
+                  <Textarea id="txt-paste" rows={14} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder={TEXT_EXAMPLE} className="font-mono text-[13px]" />
+                </Field>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <Button variant="ghost" size="sm" onClick={() => setPasted(TEXT_EXAMPLE)}>Insert example</Button>
+                  <Button onClick={() => handleText(pasted, `Pasted text (${new Date().toLocaleDateString()})`)} disabled={!pasted.trim()} leftIcon={<ClipboardPaste className="h-4 w-4" />}>Read questions</Button>
+                </div>
+              </div>
+            )}
+            {method === 'document' && (
+              <div
+                onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => { e.preventDefault(); setDragOver(false); const f = e.dataTransfer.files[0]; if (f) void handleDocument(f); }}
+                className={cn('flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition-colors', dragOver ? 'border-brand-400 bg-brand-50/50' : 'border-ice-300 bg-ice-50/50')}
+              >
+                <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-brand-600 shadow-xs ring-1 ring-ice-200"><FileText className="h-7 w-7" aria-hidden /></span>
+                <p className="mt-4 text-base font-semibold text-ink">Drop a Word or text file here</p>
+                <p className="mt-1 text-sm text-ink-muted">.docx or .txt · up to {MAX_IMPORT_ROWS} questions · max 10 MB</p>
+                <input ref={docRef} type="file" accept=".docx,.txt" className="sr-only" id="import-doc" aria-label="Word or text file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleDocument(f); }} />
+                <Button className="mt-6" loading={reading} onClick={() => docRef.current?.click()} leftIcon={<FileText className="h-4 w-4" />}>Choose file</Button>
+              </div>
+            )}
+            {method === 'sheet' && (
             <div
               onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
               onDragLeave={() => setDragOver(false)}
@@ -182,18 +287,27 @@ export default function ImportPage() {
               <input ref={inputRef} type="file" accept={ACCEPTED_EXTENSIONS.join(',')} className="sr-only" id="import-file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleFile(f); }} />
               <Button className="mt-6" loading={reading} onClick={() => inputRef.current?.click()} leftIcon={<FileSpreadsheet className="h-4 w-4" />}>Choose file</Button>
             </div>
+            )}
             {readError && <Alert tone="danger" className="mt-4" title="This file can’t be imported">{readError}</Alert>}
+            {method !== 'sheet' ? (
+              <div className="mt-6 rounded-xl bg-ice-50 p-5 text-sm leading-6 text-ink-soft">
+                <p className="font-semibold text-ink">Text format</p>
+                <p className="mt-1">Number each question (“1.”, “Q1”), put each option on its own line as <strong>A.</strong> to <strong>D.</strong> (<strong>E.</strong> optional), then a line <strong>Answer: B</strong> — or mark the correct option with <strong>*</strong>. Optional lines: <strong>Explanation:</strong>, <strong>Topic:</strong>, <strong>Difficulty:</strong>, <strong>Reference:</strong>, <strong>Subject:</strong>. In Word, type the numbers and letters yourself: automatic list numbering is not part of the document text.</p>
+                <pre className="mt-3 overflow-x-auto rounded-lg bg-white p-3 font-mono text-[12px] leading-5 text-ink-soft ring-1 ring-ice-200">{TEXT_EXAMPLE}</pre>
+              </div>
+            ) : (
             <div className="mt-6 rounded-xl bg-ice-50 p-5 text-sm leading-6 text-ink-soft">
               <p className="font-semibold text-ink">File format</p>
               <p className="mt-1">One question per row. Required columns: <strong>Subject, Question, Option A–D, Correct Answer</strong>. Optional: Option E (a fifth choice), Topic, Explanation, References (separate with “|”), Difficulty (easy/medium/hard), Status (draft/published). Subjects must already exist; topics can be created automatically.</p>
             </div>
+            )}
           </CardBody>
         </Card>
       )}
 
       {step === 'map' && sheet && (
         <Card>
-          <CardHeader title="Map columns" description={`${file?.name} · ${dataRows.length} data rows · ${sheet.headers.length} columns. Columns were matched automatically — check and adjust if needed.`} />
+          <CardHeader title="Map columns" description={`${sourceName} · ${dataRows.length} data rows · ${sheet.headers.length} columns. Columns were matched automatically — check and adjust if needed.`} />
           <Table>
             <THead><tr><Th>Field</Th><Th>File column</Th><Th>Sample value (first row)</Th></tr></THead>
             <TBody>
@@ -224,7 +338,7 @@ export default function ImportPage() {
             <Button variant="ghost" onClick={reset} leftIcon={<RotateCcw className="h-4 w-4" />}>Start over</Button>
             <div className="flex items-center gap-3">
               {missing.length > 0 && <span className="text-sm text-rose-600">Map: {missing.map((m) => m.label).join(', ')}</span>}
-              <Button onClick={goToPreview} disabled={missing.length > 0 || !subjects.data}>Validate rows</Button>
+              <Button onClick={() => goToPreview()} disabled={missing.length > 0 || !subjects.data}>Validate rows</Button>
             </div>
           </CardFooter>
         </Card>
@@ -272,7 +386,7 @@ export default function ImportPage() {
             ) : (
               <div className="max-h-[560px] overflow-y-auto scrollbar-thin">
                 <Table>
-                  <THead><tr><Th>Row</Th><Th>Subject / Topic</Th><Th>Question</Th><Th>Answer</Th><Th>Validation</Th></tr></THead>
+                  <THead><tr><Th>{source === 'text' ? 'No.' : 'Row'}</Th><Th>Subject / Topic</Th><Th>Question</Th><Th>Answer</Th><Th>Validation</Th></tr></THead>
                   <TBody>
                     {shownRows.slice(0, 500).map((v) => (
                       <Tr key={v.data.row} className={cn(v.errors.length > 0 && 'bg-rose-50/40')}>
@@ -295,7 +409,9 @@ export default function ImportPage() {
               </div>
             )}
             <CardFooter className="flex-wrap justify-between">
-              <Button variant="ghost" onClick={() => setStep('map')}>Back to mapping</Button>
+              {source === 'text'
+                ? <Button variant="ghost" onClick={() => setStep('upload')}>Back to edit</Button>
+                : <Button variant="ghost" onClick={() => setStep('map')}>Back to mapping</Button>}
               <div className="flex flex-wrap items-center gap-3">
                 {invalidCount > 0 && mode === 'all_or_nothing' && <span className="flex items-center gap-1.5 text-sm text-amber-700"><AlertTriangle className="h-4 w-4" aria-hidden />Fix the file or switch to “Import valid rows”.</span>}
                 <Button onClick={runImport} loading={importing} disabled={checking || validCount === 0 || (mode === 'all_or_nothing' && invalidCount > 0)}>

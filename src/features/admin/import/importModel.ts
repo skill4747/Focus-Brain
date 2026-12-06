@@ -86,7 +86,8 @@ export function normaliseCorrect(raw: string, options: string[]): string {
 /** Spreadsheet row number for data row `i` (header occupies row 1). */
 export const rowNumber = (i: number) => i + 2;
 
-export function buildRows(dataRows: unknown[][], mapping: ColumnMapping): ImportRowPayload[] {
+/** `firstRow` is the number shown for the first data row (2 in a spreadsheet, 1 for numbered text). */
+export function buildRows(dataRows: unknown[][], mapping: ColumnMapping, firstRow = 2): ImportRowPayload[] {
   const get = (row: unknown[], field: ImportField) => {
     const idx = mapping[field];
     return idx === undefined ? '' : cellToString(row[idx]);
@@ -94,7 +95,7 @@ export function buildRows(dataRows: unknown[][], mapping: ColumnMapping): Import
   return dataRows.map((r, i) => {
     const options = [get(r, 'option_a'), get(r, 'option_b'), get(r, 'option_c'), get(r, 'option_d'), get(r, 'option_e')];
     return {
-      row: rowNumber(i),
+      row: firstRow === 2 ? rowNumber(i) : firstRow + i,
       subject: get(r, 'subject'),
       topic: get(r, 'topic'),
       stem: get(r, 'stem'),
@@ -213,4 +214,36 @@ export function importReportCsv(imported: ImportedRow[], errors: ImportError[]) 
 
 export function errorsToCsv(errors: ImportError[]) {
   return [['Row', 'Field', 'Error'], ...errors.map((e) => [String(e.row), e.field, e.message])].map((r) => r.map(csvEscape).join(',')).join('\r\n');
+}
+
+export interface ExportSource {
+  id: string;
+  stem: string;
+  status: string;
+  difficulty: string | null;
+  subject: { name: string } | null;
+  topic: { name: string } | null;
+  question_options: { label: string; body: string }[];
+  question_keys: { correct_option: string; explanation: string } | { correct_option: string; explanation: string }[] | null;
+  question_references: { citation: string; url: string | null; sort_order: number }[];
+}
+
+export const EXPORT_HEADERS = [...TEMPLATE_HEADERS, 'Question ID'];
+
+/** Questions as rows in the import template layout, so an export can be edited and imported again. */
+export function exportRows(questions: ExportSource[]): string[][] {
+  return questions.map((q) => {
+    const key = Array.isArray(q.question_keys) ? q.question_keys[0] : q.question_keys;
+    const opt = (l: string) => q.question_options.find((o) => o.label === l)?.body ?? '';
+    const refs = [...q.question_references].sort((a, b) => a.sort_order - b.sort_order)
+      .map((r) => (r.url ? `${r.citation} (${r.url})` : r.citation)).join(' | ');
+    return [
+      q.subject?.name ?? '', q.topic?.name ?? '', q.stem, opt('A'), opt('B'), opt('C'), opt('D'), opt('E'),
+      key?.correct_option ?? '', key?.explanation ?? '', refs, q.difficulty ?? '', q.status, q.id,
+    ];
+  });
+}
+
+export function rowsToCsv(header: string[], rows: string[][]) {
+  return [header, ...rows].map((r) => r.map(csvEscape).join(',')).join('\r\n');
 }
