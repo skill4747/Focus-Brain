@@ -139,6 +139,7 @@ export interface AdminQuestionDetail {
   question_options: { label: OptionLabel; body: string }[];
   question_keys: { correct_option: OptionLabel; explanation: string } | null;
   question_references: { citation: string; url: string | null; sort_order: number }[];
+  question_media: { asset_id: string; placement: 'stem' | 'explanation'; position: number }[];
 }
 
 export function useAdminQuestion(id: string | undefined) {
@@ -149,7 +150,7 @@ export function useAdminQuestion(id: string | undefined) {
       assertConfigured();
       const { data, error } = await supabase
         .from('questions')
-        .select('id, subject_id, topic_id, stem, difficulty, status, created_at, updated_at, published_at, question_options(label, body), question_keys(correct_option, explanation), question_references(citation, url, sort_order)')
+        .select('id, subject_id, topic_id, stem, difficulty, status, created_at, updated_at, published_at, question_options(label, body), question_keys(correct_option, explanation), question_references(citation, url, sort_order), question_media(asset_id, placement, position)')
         .eq('id', id!)
         .single();
       if (error) throw error;

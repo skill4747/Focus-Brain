@@ -8,16 +8,22 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { cn, formatDateTime, formatPercent, truncate } from '@/lib/utils';
 import { useExamHistory, useHistory, useSolution, useSubjects } from '../api';
 import { Explanation } from '../components/Explanation';
+import { useQuestionMedia } from '@/features/media/api';
+import { QuestionFigures } from '@/features/media/QuestionFigures';
+import { explanationFigures, stemFigures } from '@/features/media/mediaFiles';
 import type { HistoryItem } from '@/types/domain';
 import { getErrorMessage } from '@/lib/errors';
 
 function SolutionModal({ item, onClose }: { item: HistoryItem | null; onClose: () => void }) {
   const solution = useSolution(item?.question_id ?? null);
+  const media = useQuestionMedia(item ? [item.question_id] : [], 'answered');
+  const items = item ? media.data?.[item.question_id] : undefined;
   return (
     <Modal open={!!item} onClose={onClose} title="Question solution" size="lg">
       {item && (
         <div className="space-y-4">
           <p className="text-[15px] leading-7 text-ink">{item.stem}</p>
+          <QuestionFigures items={stemFigures(items)} compact />
           {solution.isLoading && <PageLoader label="Loading solution…" />}
           {solution.isError && <Alert tone="danger">{getErrorMessage(solution.error)}</Alert>}
           {solution.data && (
@@ -26,7 +32,7 @@ function SolutionModal({ item, onClose }: { item: HistoryItem | null; onClose: (
                 <Badge tone={item.is_correct ? 'success' : 'danger'}>Your answer: {item.selected_option}</Badge>
                 <Badge tone="success">Correct answer: {solution.data.correct_option}</Badge>
               </div>
-              <Explanation explanation={solution.data.explanation} references={solution.data.references} />
+              <Explanation explanation={solution.data.explanation} references={solution.data.references} correctOption={solution.data.correct_option} selectedOption={item.selected_option} figures={explanationFigures(items)} />
             </>
           )}
         </div>

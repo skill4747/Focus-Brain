@@ -100,7 +100,10 @@ test('progress, history and analytics reflect real records and survive logout/lo
 
 test('answers are graded on the server: a student cannot forge a correct attempt', async () => {
   const t = await token(state().student.email);
-  const qid = sql(`select id from public.questions where stem like '${marker} Imported question 4:%'`);
+  // Any imported question this student has not answered (the practice session answers whichever comes first).
+  const qid = sql(`select q.id from public.questions q where q.stem like '${marker} Imported question %' and q.status = 'published'
+    and not exists (select 1 from public.student_attempts a where a.question_id = q.id and a.user_id = '${state().student.id}') limit 1`);
+  expect(qid).not.toBe('');
   const direct = await rest(t, 'POST', 'student_attempts', { user_id: state().student.id, question_id: qid, selected_option: 'A', is_correct: true });
   expect(direct.status).toBeGreaterThanOrEqual(400);
   // Answer keys are not readable before answering.

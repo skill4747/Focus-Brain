@@ -19,6 +19,9 @@ if [ ! -f .env ]; then
   printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nSITE_URL=http://localhost:4173\n' "$POSTGRES_PASSWORD" "$JWT_SECRET" > .env
 fi
 set -a; . ./.env; set +a
+ANON="$(JWT_SECRET="$JWT_SECRET" node "$HERE/jwt.mjs" anon)"
+SERVICE="$(JWT_SECRET="$JWT_SECRET" node "$HERE/jwt.mjs" service_role)"
+export ANON_KEY="$ANON" SERVICE_KEY="$SERVICE"
 
 docker compose up -d --wait db mail
 ADMIN=(docker compose exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" db psql -h localhost -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q -X)
@@ -27,12 +30,19 @@ PSQL=(docker compose exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" db psql -h local
 "${ADMIN[@]}" <<SQL
 alter role authenticator        with password '$POSTGRES_PASSWORD';
 alter role supabase_auth_admin  with password '$POSTGRES_PASSWORD';
+alter role supabase_storage_admin with password '$POSTGRES_PASSWORD';
 SQL
 
-docker compose --profile api up -d auth
-echo "▸ waiting for GoTrue migrations"
-for _ in $(seq 1 60); do curl -fs http://127.0.0.1:9999/health >/dev/null 2>&1 && break; sleep 1; done
+# Auth and Storage create their own schemas (auth.users, storage.objects) before
+# the project's migrations run, exactly as on a hosted Supabase project.
+docker compose --profile api up -d auth storage
+echo "▸ waiting for GoTrue and Storage migrations"
+for _ in $(seq 1 90); do
+  curl -fs http://127.0.0.1:9999/health >/dev/null 2>&1 && curl -fs http://127.0.0.1:5000/status >/dev/null 2>&1 && break
+  sleep 1
+done
 curl -fs http://127.0.0.1:9999/health >/dev/null
+curl -fs http://127.0.0.1:5000/status >/dev/null
 
 if [ "$("${PSQL[@]}" -tA -c "select to_regclass('public.profiles') is not null")" != "t" ]; then
   for f in "$ROOT"/supabase/migrations/*.sql; do
@@ -49,8 +59,6 @@ for _ in $(seq 1 30); do curl -fs http://127.0.0.1:3000/ >/dev/null 2>&1 && brea
 pkill -f "e2e/stack/gateway.mjs" 2>/dev/null || true
 nohup node "$HERE/gateway.mjs" > "$HERE/gateway.log" 2>&1 &
 
-ANON="$(JWT_SECRET="$JWT_SECRET" node "$HERE/jwt.mjs" anon)"
-SERVICE="$(JWT_SECRET="$JWT_SECRET" node "$HERE/jwt.mjs" service_role)"
 cat > "$ROOT/e2e/.env.e2e" <<ENV
 VITE_SUPABASE_URL=http://127.0.0.1:54321
 VITE_SUPABASE_ANON_KEY=$ANON

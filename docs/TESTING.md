@@ -5,8 +5,8 @@ There are four layers of checks. All of them run without the client's real Supab
 | Layer | Command | What it covers |
 |---|---|---|
 | Static | `npm run typecheck`, `npm run lint` | App, e2e suite and config compile under `strict`; ESLint |
-| Unit | `npm test` | Import mapping and validation, exam state helpers, auth schemas, utilities |
-| Database | `npm run test:db` | All migrations + seed on a throw-away PostgreSQL; RLS, roles, exam engine, import, ownership (116 assertions) |
+| Unit | `npm test` | Import mapping and validation (incl. option E), exam state and result insights, dashboard study plan, explanation formatting, image file checks, auth schemas, utilities |
+| Database | `npm run test:db` | All migrations + seed on a throw-away PostgreSQL; RLS, roles, exam engine, import, ownership, five options, question images and storage policies (152 assertions) |
 | End-to-end | `npm run e2e:stack` then `npm run e2e` | The real built app in Chromium, against a local Supabase-compatible stack |
 
 ## 1. The local end-to-end stack
@@ -18,11 +18,13 @@ There are four layers of checks. All of them run without the client's real Supab
 | Postgres | `supabase/postgres:15.8.1.085` | internal |
 | Auth | `supabase/gotrue:v2.177.0` | via gateway |
 | REST | `postgrest/postgrest:v12.2.12` | via gateway |
+| Storage | `supabase/storage-api:v1.104.3` (file backend) | via gateway |
 | Mail catcher | `axllent/mailpit:v1.27` | UI and API on `127.0.0.1:54324` |
-| Gateway (`gateway.mjs`) | Node | `127.0.0.1:54321` (`/auth/v1`, `/rest/v1`) |
+| Gateway (`gateway.mjs`) | Node | `127.0.0.1:54321` (`/auth/v1`, `/rest/v1`, `/storage/v1`) |
 
 `setup.sh`:
 - generates random secrets into git-ignored files;
+- starts Auth and Storage first, so they create the `auth` and `storage` schemas (as on a hosted project);
 - applies `supabase/migrations/*.sql` and `seed.sql` **as the `postgres` role**, the same way the hosted SQL Editor and `supabase db push` do;
 - writes `e2e/.env.e2e`.
 
@@ -34,7 +36,7 @@ npm run e2e                # builds dist-e2e against the stack, serves it on :41
 npm run e2e:stack:down     # remove containers and volumes
 ```
 
-The specs share data and run in order (`01` → `07`), so always run the whole suite. Each run uses unique e-mail addresses and markers, so repeated runs on the same stack don't collide. Screenshots of every page at every viewport are written to `e2e/results/screens/`.
+The specs share data and run in order (`01` → `08`), so always run the whole suite. Each run uses unique e-mail addresses and markers, so repeated runs on the same stack don't collide. Screenshots of every page at every viewport are written to `e2e/results/screens/`.
 
 ### Performance check (optional)
 ```bash
@@ -43,18 +45,18 @@ npx tsx e2e/perf.mts
 ```
 The seed loads 20,000 published questions, 3,000 students and about 300,000 practice attempts (**local test data only**). Afterwards, recreate the stack (`down`, then `up`) before running the e2e suite again.
 
-## 2. Latest results (2026-12-05, fresh stack)
+## 2. Latest results (2026-12-06, fresh stack)
 
 | Check | Result |
 |---|---|
 | `npm run typecheck` | pass |
 | `npm run lint` | 0 errors; 5 warnings (`react-refresh/only-export-components` in 5 files that export a helper alongside a component; affects dev hot-reload only) |
-| `npm test` | 36 / 36 pass (Vitest 4.1.12) |
+| `npm test` | 66 / 66 pass (Vitest 4.1.12) |
 | `npm run build` | pass |
-| `npm run test:db` | 116 / 116 pass |
-| `npm run e2e` | **50 / 50 pass, 0 skipped, 0 flaky** (3.9 min) |
+| `npm run test:db` | 152 / 152 pass |
+| `npm run e2e` | **53 / 53 pass, 0 skipped** (4.3 min), including Storage upload and retrieval |
 | Secrets in bundle | service-role key, JWT secret and DB passwords absent from `dist/` and `dist-e2e/` |
-| `npm audit --omit=dev` | 4 moderate findings, all one advisory (minimatch ReDoS via `write-excel-file → archiver-node`). That code is not in the browser bundle: the app imports `write-excel-file/browser`, and the built assets contain no minimatch or readdir-glob. |
+| `npm audit --omit=dev` | 4 moderate findings, unchanged from 2026-12-05: one advisory (minimatch ReDoS via `write-excel-file → archiver-node`), in code that is not in the browser bundle. The only new package in this pass is `tsx`, a dev dependency. |
 
 ### End-to-end coverage
 - **Auth:**
@@ -94,6 +96,15 @@ The seed loads 20,000 published questions, 3,000 students and about 300,000 prac
   - abandoned attempt finalised as a timeout;
   - a real 1-minute countdown auto-submits;
   - an archived exam disappears for students but their results remain.
+- **Question images (`08-media`, against the real Storage API):**
+  - an SVG renamed to `.png` is refused, and licence details are required;
+  - upload of two images, with type, size and dimensions recorded from the file;
+  - a question with five options (answer E), one question image and one explanation image, saved and published from the editor;
+  - the preview shows both images;
+  - an image in use cannot be deleted;
+  - a student who has not answered gets only the question image: signing a link to the explanation image fails, both with and without their login;
+  - a student cannot upload to the bucket;
+  - in the app, the question image loads first; the explanation image loads after answering; images can be enlarged.
 - **Responsive:** 390 px, 820 px and 1366 px, for:
   - all public pages;
   - all student pages;
@@ -127,6 +138,8 @@ Every list is paginated on the server. The browser never loads the whole questio
 - Only Chromium was automated. Safari and Firefox were not tested.
 - Real phones were not tested; mobile was checked by viewport emulation.
 
+`npm run test:db` uses plain PostgreSQL, not Supabase, so `supabase/tests/auth_shim.sql` provides minimal stand-ins for the `auth` schema and for the `storage.buckets` / `storage.objects` tables. The storage policies are tested there with direct table access. The e2e spec `08-media` then tests them again through the real Storage API: uploads, signed links and refusals.
+
 ## 4. Re-running after a change
 Run all four layers in this order:
 1. `npm run typecheck && npm run lint && npm test && npm run build`
@@ -140,6 +153,7 @@ Run all four layers in this order:
 3. Sign in, answer one question, sign out and back in. The answer is still in History.
 4. Request a password reset and complete it from the e-mail.
 5. As the owner, open `/admin`, create a draft question, preview it, then delete it.
-6. Download the import template, then import one row as a draft and delete it.
-7. Create a 1-question exam, publish it, take it as the test student, then archive it.
-8. Delete the test student account from Supabase → Authentication → Users.
+6. Under **Admin → Image library**, check that uploads work: upload one image, attach it to a draft question, and preview it. Then remove it from the question and delete it. In Supabase → Storage, check that the `question-media` bucket is **private**.
+7. Download the import template, then import one row as a draft and delete it.
+8. Create a 1-question exam, publish it, take it as the test student, then archive it.
+9. Delete the test student account from Supabase → Authentication → Users.

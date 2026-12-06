@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Archive, ArrowLeft, Eye, EyeOff, Plus, RotateCcw, Save, Send, Trash2 } from 'lucide-react';
+import { Archive, ArrowDown, ArrowLeft, ArrowUp, Eye, EyeOff, ImagePlus, Plus, RotateCcw, Save, Send, Trash2 } from 'lucide-react';
 import {
   Alert, Badge, Button, Card, CardBody, CardHeader, ConfirmDialog, DescriptionList, ErrorState, Field, Input, Modal, PageHeader,
   PageLoader, Select, StatusBadge, Textarea, useToast,
@@ -11,15 +11,19 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { getErrorMessage } from '@/lib/errors';
 import { cn, formatDateTime } from '@/lib/utils';
 import type { ContentStatus, DifficultyLevel, OptionLabel } from '@/types/database';
-import { OPTION_LABELS } from '@/types/domain';
+import { OPTION_LABELS, type QuestionMediaItem } from '@/types/domain';
+import { useMediaAssets, useSignedUrls } from '@/features/media/api';
+import { MediaPicker } from '@/features/media/MediaPicker';
+import { MediaThumb } from '@/features/media/MediaThumb';
+import { QuestionFigures } from '@/features/media/QuestionFigures';
 import { OptionButton } from '@/features/student/components/OptionButton';
 import { Explanation } from '@/features/student/components/Explanation';
 import { useAdminQuestion, useAdminSubjects, useDeleteQuestions, useSaveQuestion, useSetQuestionStatus } from '../api';
 import { questionFormSchema, type QuestionFormValues } from '../questionSchema';
 
 const empty: QuestionFormValues = {
-  subject_id: '', topic_id: '', difficulty: '', stem: '', option_a: '', option_b: '', option_c: '', option_d: '',
-  correct_option: undefined as unknown as OptionLabel, explanation: '', references: [],
+  subject_id: '', topic_id: '', difficulty: '', stem: '', option_a: '', option_b: '', option_c: '', option_d: '', option_e: '',
+  correct_option: undefined as unknown as OptionLabel, explanation: '', references: [], media: [],
 };
 
 export default function QuestionEditorPage() {
@@ -37,11 +41,14 @@ export default function QuestionEditorPage() {
   const [previewRevealed, setPreviewRevealed] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const library = useMediaAssets();
 
   const form = useForm<QuestionFormValues>({ resolver: zodResolver(questionFormSchema), defaultValues: empty });
   const { register, handleSubmit, formState, control, reset, setValue } = form;
   const { errors, isDirty } = formState;
   const refs = useFieldArray({ control, name: 'references' });
+  const media = useFieldArray({ control, name: 'media' });
   const values = useWatch({ control }) as QuestionFormValues;
 
   useEffect(() => {
@@ -53,15 +60,28 @@ export default function QuestionEditorPage() {
       topic_id: q.topic_id ?? '',
       difficulty: (q.difficulty ?? '') as QuestionFormValues['difficulty'],
       stem: q.stem,
-      option_a: opt('A'), option_b: opt('B'), option_c: opt('C'), option_d: opt('D'),
+      option_a: opt('A'), option_b: opt('B'), option_c: opt('C'), option_d: opt('D'), option_e: opt('E'),
       correct_option: (q.question_keys?.correct_option ?? undefined) as OptionLabel,
       explanation: q.question_keys?.explanation ?? '',
       references: [...q.question_references].sort((a, b) => a.sort_order - b.sort_order).map((r) => ({ citation: r.citation, url: r.url ?? '' })),
+      media: [...(q.question_media ?? [])]
+        .sort((a, b) => (a.placement === b.placement ? a.position - b.position : a.placement === 'stem' ? -1 : 1))
+        .map((m) => ({ asset_id: m.asset_id, placement: m.placement })),
     });
   }, [question.data, reset]);
 
   const topics = useMemo(() => subjects.data?.find((s) => s.id === values.subject_id)?.topics ?? [], [subjects.data, values.subject_id]);
   const currentStatus: ContentStatus = question.data?.status ?? 'draft';
+  const assetById = useMemo(() => new Map((library.data ?? []).map((a) => [a.id, a])), [library.data]);
+  const attachedPaths = (values.media ?? []).map((m) => assetById.get(m.asset_id)?.storage_path).filter((p): p is string => !!p);
+  const thumbUrls = useSignedUrls(attachedPaths);
+  const previewFigures: QuestionMediaItem[] = (values.media ?? []).flatMap((m, i) => {
+    const a = assetById.get(m.asset_id);
+    return a ? [{
+      asset_id: a.id, path: a.storage_path, placement: m.placement, position: i, title: a.title, alt_text: a.alt_text, caption: a.caption,
+      credit: a.credit, licence: a.licence, source_url: a.source_url, width: a.width, height: a.height,
+    }] : [];
+  });
 
   const submit = (status: ContentStatus) =>
     handleSubmit(async (v) => {
@@ -74,10 +94,11 @@ export default function QuestionEditorPage() {
           stem: v.stem,
           difficulty: (v.difficulty || null) as DifficultyLevel | null,
           status,
-          options: { A: v.option_a, B: v.option_b, C: v.option_c, D: v.option_d },
+          options: { A: v.option_a, B: v.option_b, C: v.option_c, D: v.option_d, ...(v.option_e.trim() ? { E: v.option_e } : {}) },
           correct_option: v.correct_option,
           explanation: v.explanation,
           references: v.references.map((r) => ({ citation: r.citation, url: r.url || null })),
+          media: v.media,
         });
         toast.success(status === 'published' ? 'Question saved and published' : 'Question saved');
         if (isNew) navigate(`/admin/questions/${newId}`, { replace: true });
@@ -109,6 +130,7 @@ export default function QuestionEditorPage() {
     { key: 'option_b', label: 'B' },
     { key: 'option_c', label: 'C' },
     { key: 'option_d', label: 'D' },
+    { key: 'option_e', label: 'E' },
   ] as const;
   const subjectName = subjects.data?.find((s) => s.id === values.subject_id)?.name;
   const topicName = topics.find((t) => t.id === values.topic_id)?.name;
@@ -171,7 +193,7 @@ export default function QuestionEditorPage() {
               </Field>
               <fieldset>
                 <legend className="mb-1.5 text-[13px] font-medium text-ink-soft">Options and correct answer <span className="text-rose-500">*</span></legend>
-                <p className="mb-3 text-xs text-ink-muted">Select the radio button next to the correct option.</p>
+                <p className="mb-3 text-xs text-ink-muted">Options A–D are required; E is optional. Select the radio button next to the correct option.</p>
                 <div className="space-y-3">
                   {optionFields.map((o) => (
                     <div key={o.key} className={cn('flex items-start gap-3 rounded-xl border p-3', values.correct_option === o.label ? 'border-emerald-300 bg-emerald-50/50' : 'border-ice-200')}>
@@ -180,7 +202,8 @@ export default function QuestionEditorPage() {
                         <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-ice-100 text-[13px] font-semibold text-ink-soft">{o.label}</span>
                       </label>
                       <div className="flex-1">
-                        <Textarea rows={2} aria-label={`Option ${o.label}`} aria-invalid={!!errors[o.key]} {...register(o.key)} />
+                        {o.label === 'E' && <p className="mb-1 text-xs text-ink-muted">Optional fifth choice. Leave empty for a four-option question.</p>}
+                        <Textarea rows={2} aria-label={o.label === 'E' ? 'Option E (optional)' : `Option ${o.label}`} aria-invalid={!!errors[o.key]} {...register(o.key)} />
                         {errors[o.key] && <p className="mt-1 text-[13px] text-rose-600">{errors[o.key]?.message}</p>}
                       </div>
                     </div>
@@ -194,7 +217,7 @@ export default function QuestionEditorPage() {
           <Card>
             <CardHeader title="Explanation & references" description="Shown to students after they answer." />
             <CardBody className="space-y-5">
-              <Field label="Explanation" htmlFor="q-expl" error={errors.explanation?.message}>
+              <Field label="Explanation" htmlFor="q-expl" error={errors.explanation?.message} hint={'Optional structure: start a block with a heading line ending in ":" (e.g. "Why B is correct:", "Why the other options are incorrect:", "Key concept:"), write option notes as "A. …", and bullets as "- …". Separate blocks with a blank line.'}>
                 <Textarea id="q-expl" rows={6} {...register('explanation')} />
               </Field>
               <div>
@@ -219,6 +242,49 @@ export default function QuestionEditorPage() {
                   ))}
                 </div>
               </div>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Images"
+              description="Clinical images, diagrams or radiographs from the image library. Question images are shown with the question; explanation images only after the student answers."
+              action={<Button size="sm" variant="outline" leftIcon={<ImagePlus className="h-4 w-4" />} onClick={() => setPickerOpen(true)} disabled={media.fields.length >= 10}>Attach image</Button>}
+            />
+            <CardBody>
+              {media.fields.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-ice-300 px-4 py-3 text-sm text-ink-muted">No images attached.</p>
+              ) : (
+                <ul className="space-y-3" aria-label="Attached images">
+                  {media.fields.map((f, i) => {
+                    const a = assetById.get(f.asset_id);
+                    return (
+                      <li key={f.id} className="flex items-center gap-3 rounded-xl border border-ice-200 p-2.5">
+                        <MediaThumb path={a?.storage_path ?? ''} urls={thumbUrls.data} loading={!a || thumbUrls.isLoading} alt={a?.alt_text ?? ''} className="h-16 w-20 shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-ink">{a?.title ?? 'Loading…'}</p>
+                          <p className="truncate text-xs text-ink-muted">{a ? `${a.credit} · ${a.licence}` : ''}</p>
+                          <Select
+                            aria-label={`Where image ${i + 1} is shown`}
+                            className="mt-1.5 h-8 max-w-[15rem] py-0 text-[13px]"
+                            value={values.media?.[i]?.placement ?? f.placement}
+                            onChange={(e) => media.update(i, { asset_id: f.asset_id, placement: e.target.value as 'stem' | 'explanation' })}
+                          >
+                            <option value="stem">With the question</option>
+                            <option value="explanation">With the explanation</option>
+                          </Select>
+                        </div>
+                        <div className="flex shrink-0 flex-col gap-1 sm:flex-row">
+                          <Button variant="ghost" size="icon" className="h-8 w-8" disabled={i === 0} onClick={() => media.move(i, i - 1)} aria-label={`Move image ${i + 1} up`}><ArrowUp className="h-4 w-4" /></Button>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" disabled={i === media.fields.length - 1} onClick={() => media.move(i, i + 1)} aria-label={`Move image ${i + 1} down`}><ArrowDown className="h-4 w-4" /></Button>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => media.remove(i)} aria-label={`Remove image ${i + 1}`}><Trash2 className="h-4 w-4" /></Button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {errors.media && <p className="mt-2 text-[13px] text-rose-600">{errors.media.message}</p>}
             </CardBody>
           </Card>
         </form>
@@ -275,8 +341,9 @@ export default function QuestionEditorPage() {
             {values.difficulty && <Badge className="capitalize">{values.difficulty}</Badge>}
           </div>
           <p className="whitespace-pre-line text-[16px] font-medium leading-7 text-ink">{values.stem || <span className="text-ink-faint">Question text…</span>}</p>
+          <QuestionFigures items={previewFigures.filter((f) => f.placement === 'stem')} />
           <div className="space-y-2.5">
-            {OPTION_LABELS.map((l) => (
+            {OPTION_LABELS.filter((l) => l !== 'E' || values.option_e?.trim()).map((l) => (
               <OptionButton
                 key={l}
                 name="preview"
@@ -287,9 +354,17 @@ export default function QuestionEditorPage() {
               />
             ))}
           </div>
-          {previewRevealed && <Explanation explanation={values.explanation} references={values.references?.filter((r) => r.citation).map((r) => ({ citation: r.citation, url: r.url || null }))} />}
+          {previewRevealed && <Explanation explanation={values.explanation} correctOption={values.correct_option} figures={previewFigures.filter((f) => f.placement === 'explanation')} references={values.references?.filter((r) => r.citation).map((r) => ({ citation: r.citation, url: r.url || null }))} />}
         </div>
       </Modal>
+
+      <MediaPicker
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        subjectId={values.subject_id || undefined}
+        exclude={new Set((values.media ?? []).map((m) => `${m.asset_id}:${m.placement}`))}
+        onPick={(asset_id, placement) => media.append({ asset_id, placement })}
+      />
 
       <ConfirmDialog
         open={confirmDelete}

@@ -95,6 +95,12 @@ In-app revocation (section 5) is only one layer. Once the handover is complete, 
   ```
   Store the three files encrypted, somewhere other than Supabase. A weekly export is a reasonable minimum, plus one before every migration.
 - **What is in the database:** every account, role, question, exam, attempt, message and audit entry. The application code is in Git. Nothing important lives only in the browser.
+- **Question images are not in the database backups.** Database backups and `db dump` include the image catalogue (`media_assets`, `question_media`, and the `storage.objects` rows), but **not the image files**. Supabase's database backups do not contain Storage files. Back up the `question-media` bucket separately, for example with the Supabase CLI's storage commands:
+  ```bash
+  supabase storage cp -r ss:///question-media ./question-media-backup --experimental
+  ```
+  Another option is any S3 client pointed at the project's S3-compatible Storage endpoint. Keep the copy with the database export. This command was **not** run against a hosted project during development; try a backup and a restore once, before you rely on it.
+- **Restoring images.** Upload the files back to the bucket under the same paths, for example with `supabase storage cp -r ./question-media-backup ss:///question-media --experimental`. The catalogue rows point to those paths.
 
 ## 8. Recovery
 
@@ -116,6 +122,7 @@ In-app revocation (section 5) is only one layer. Once the handover is complete, 
 - Have a lawyer review the Privacy Policy and the Terms.
 - Configure production SMTP and the domain (sections 2 and 4).
 - Set the database time zone (README §3, step 6).
-- Import the question bank, then publish the questions and exams.
+- Apply all migrations, including `20261206000300_question_media.sql`. Then confirm in Supabase → Storage that the `question-media` bucket exists and is **private**.
+- Import the question bank, then publish the questions and exams. Upload question images under **Admin → Image library**, each with alt text, credit and licence. Use only images Focus Brain owns or has written permission to use.
 - Optionally schedule `finalize_all_expired_attempts` with pg_cron (README §3, step 7).
 - Run the smoke test in `docs/TESTING.md` §5 against the live site.

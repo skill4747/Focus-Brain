@@ -1,15 +1,16 @@
-// Minimal stand-in for Supabase's API gateway: /auth/v1 -> GoTrue, /rest/v1 -> PostgREST.
+// Minimal stand-in for Supabase's API gateway: /auth/v1 -> GoTrue, /rest/v1 -> PostgREST, /storage/v1 -> Storage.
 import http from 'node:http';
 
 const PORT = Number(process.env.GATEWAY_PORT ?? 54321);
 const routes = [
   ['/auth/v1', 'http://127.0.0.1:9999'],
   ['/rest/v1', 'http://127.0.0.1:3000'],
+  ['/storage/v1', 'http://127.0.0.1:5000'],
 ];
 const cors = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
-  'access-control-allow-headers': 'authorization,apikey,content-type,x-client-info,prefer,range,accept-profile,content-profile,x-supabase-api-version,accept',
+  'access-control-allow-headers': 'authorization,apikey,content-type,x-client-info,prefer,range,accept-profile,content-profile,x-supabase-api-version,accept,x-upsert,cache-control',
   'access-control-expose-headers': 'content-range,content-location,x-supabase-api-version',
   'access-control-max-age': '86400',
 };

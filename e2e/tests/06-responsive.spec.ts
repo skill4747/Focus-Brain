@@ -6,9 +6,9 @@ const viewports = [
   { name: 'tablet', width: 820, height: 1180 },
   { name: 'desktop', width: 1366, height: 900 },
 ];
-const publicRoutes = ['/', '/about', '/about-dr-ali', '/subjects', '/contact', '/privacy', '/terms', '/login', '/register', '/forgot-password'];
+const publicRoutes = ['/', '/about', '/about-dr-ali', '/subjects', '/contact', '/privacy', '/terms', '/image-credits', '/login', '/register', '/forgot-password'];
 const studentRoutes = ['/app', '/app/subjects', '/app/subjects/internal-medicine', '/app/practice', '/app/questions', '/app/bookmarks', '/app/review', '/app/history', '/app/history?tab=exams', '/app/analytics', '/app/exams', '/app/profile'];
-const adminRoutes = ['/admin', '/admin/questions', '/admin/questions/new', '/admin/import', '/admin/subjects', '/admin/exams', '/admin/students', '/admin/messages', '/admin/team'];
+const adminRoutes = ['/admin', '/admin/questions', '/admin/questions/new', '/admin/import', '/admin/subjects', '/admin/media', '/admin/exams', '/admin/students', '/admin/messages', '/admin/team'];
 const shots = 'e2e/results/screens';
 let examId = '';
 

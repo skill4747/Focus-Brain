@@ -18,6 +18,8 @@ export default {
         },
         ice: { 50: '#F7FAFD', 100: '#EFF4FA', 200: '#E3ECF6', 300: '#D2DFEE' },
         ink: { DEFAULT: '#0F1B2D', soft: '#33415C', muted: '#5B6B84', faint: '#8A97AB' },
+        /** Warm atlas paper behind anatomical plates (images are multiplied onto it). */
+        paper: { DEFAULT: '#FAF7F0', deep: '#F3EEE2', edge: '#E7DFCC' },
       },
       fontFamily: {
         sans: ['"Inter Variable"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],

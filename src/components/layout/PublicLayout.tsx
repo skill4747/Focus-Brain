@@ -143,6 +143,7 @@ function Footer() {
           <div className="flex gap-5">
             <Link className="hover:text-ink" to="/privacy">Privacy Policy</Link>
             <Link className="hover:text-ink" to="/terms">Terms and Conditions</Link>
+            <Link className="hover:text-ink" to="/image-credits">Image credits</Link>
           </div>
         </div>
       </div>

@@ -18,6 +18,19 @@
 - Expired attempts are auto-submitted lazily, or by `finalize_all_expired_attempts` (cron or admin).
 - Once an exam leaves draft, a trigger (`mock_exams_settings_lock`, migration `0900`) rejects changes to its duration, question count, pass mark, attempt limit and question order, so students who sat the same exam were scored under the same rules. Wording, availability window and review options stay editable. To change scoring, move the exam back to draft first.
 
+## Question images (Storage)
+Migration `20261206000300_question_media.sql` sets up question images.
+- **Private bucket.** Files are stored in the bucket `question-media`, which is not public. The bucket accepts only `image/png`, `image/jpeg` and `image/webp`, up to 5 MB. The browser also checks the real file type from its first bytes, so an SVG or HTML file renamed to `.png` is refused. SVG is never accepted, because it can carry scripts.
+- **Catalogue.** Each file has a row in `public.media_assets` that records its required alt text, credit and licence, plus an optional source address. Staff can read the table; nobody else can. Writes go only through `admin_save_media_asset`, `admin_delete_media_asset` and `admin_set_question_media`. Each of these first checks that the caller is staff. A new catalogue entry takes the file's type and size from Storage, not from the client. Creating and deleting images is written to `audit_log`.
+- **Who can read a file.** A policy on `storage.objects` calls `media_object_readable(name)`, and `get_question_media()` applies the same rule:
+  - staff can read every file;
+  - question images follow the visibility of their question: published (or part of the student's own exam attempt), for active accounts only;
+  - explanation images follow the solution rules: visible only after the student answered the question in practice, or after a submitted exam whose review shows explanations;
+  - explanation images are never shown while the question is part of an exam the student is currently sitting;
+  - anonymous visitors and suspended accounts can read nothing.
+- **Signed links.** The app shows each file through a signed link that expires after one hour. Storage checks the policy above before it signs a link.
+- **Deleting.** An image that is attached to a question cannot be deleted. Remove it from those questions first.
+
 ## Role management
 - `provision_owner()` is callable only from the SQL Editor.
 - `admin_set_user_role()`:
@@ -48,13 +61,15 @@ The production build was served under this policy and exercised in a browser, wi
 - The e2e stack generates its own random secrets into git-ignored files (`e2e/stack/.env`, `e2e/.env.e2e`).
 
 ## Verified by tests
-`supabase/tests/database.test.sql` makes 116 assertions, covering among others:
+`supabase/tests/database.test.sql` makes 152 assertions, covering among others:
 - self-promotion via metadata or a direct table write;
 - answer-key leakage;
 - cross-student data access;
 - exam tampering after submission or after the time limit;
 - import rollback;
 - ownership transfer and revocation of developer access;
-- the exam settings lock.
+- the exam settings lock;
+- question images: upload and catalogue rights, the private bucket and its limits, stem and explanation visibility (in practice, during an open exam and after submission), anonymous access, deletion of images in use;
+- the optional fifth option E in the editor function and in bulk import.
 
 The Playwright suite in `e2e/` repeats the critical paths through the real UI and API against a local Supabase-compatible stack. See `docs/TESTING.md`.

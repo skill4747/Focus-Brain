@@ -12,6 +12,9 @@ import type { ExamAttemptPayload } from '@/types/domain';
 import { OPTION_LABELS } from '@/types/domain';
 import { fetchExamAttempt, saveExamAnswer, submitExam } from '../api';
 import { OptionButton } from '../components/OptionButton';
+import { useQuestionMedia } from '@/features/media/api';
+import { QuestionFigures } from '@/features/media/QuestionFigures';
+import { stemFigures } from '@/features/media/mediaFiles';
 import { initialAnswers, remainingMs, summarise, toSubmissionPayload, type AnswerMap, type AnswerState } from './examState';
 
 export default function ExamTakePage() {
@@ -170,9 +173,11 @@ function ExamRunner({ payload }: { payload: ExamAttemptPayload }) {
   }, []);
 
   const current = questions[index];
+  // Only question (stem) images are released during an open exam.
+  const media = useQuestionMedia(questions.map((q) => q.question_id), `exam-${payload.attempt.id}`);
   const currentAnswer = answers[current.question_id];
 
-  // Keyboard shortcuts: A–D / 1–4 select, ←/→ navigate, F flag.
+  // Keyboard shortcuts: A–E / 1–5 select (only options the question has), ←/→ navigate, F flag.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (confirmOpen || navOpen || infoOpen || submitting) return;
@@ -180,9 +185,9 @@ function ExamRunner({ payload }: { payload: ExamAttemptPayload }) {
       if (target.closest('input, textarea, select, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
       const key = e.key.toUpperCase();
       const byLetter = OPTION_LABELS.indexOf(key as OptionLabel);
-      const byNumber = ['1', '2', '3', '4'].indexOf(key);
+      const byNumber = ['1', '2', '3', '4', '5'].indexOf(key);
       const optIndex = byLetter >= 0 ? byLetter : byNumber;
-      if (optIndex >= 0) {
+      if (optIndex >= 0 && current.options.some((o) => o.label === OPTION_LABELS[optIndex])) {
         e.preventDefault();
         update(current.question_id, { selected: OPTION_LABELS[optIndex] });
       } else if (e.key === 'ArrowRight') {
@@ -195,7 +200,7 @@ function ExamRunner({ payload }: { payload: ExamAttemptPayload }) {
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [confirmOpen, navOpen, infoOpen, submitting, current.question_id, questions.length, update]);
+  }, [confirmOpen, navOpen, infoOpen, submitting, current.question_id, current.options, questions.length, update]);
 
   const summary = summarise(questions, answers);
   const low = remaining < 5 * 60_000;
@@ -270,6 +275,7 @@ function ExamRunner({ payload }: { payload: ExamAttemptPayload }) {
             </div>
             <div className="px-5 py-7 sm:px-7">
               <p id="exam-q" className="whitespace-pre-line text-[16.5px] font-medium leading-8 text-ink">{current.stem}</p>
+              <QuestionFigures items={stemFigures(media.data?.[current.question_id])} className="mt-5" />
               <div role="radiogroup" aria-labelledby="exam-q" className="mt-6 space-y-2.5">
                 {current.options.map((o) => (
                   <OptionButton
@@ -294,7 +300,7 @@ function ExamRunner({ payload }: { payload: ExamAttemptPayload }) {
               )}
             </div>
           </article>
-          <p className="mt-3 hidden text-center text-xs text-ink-faint sm:block">Shortcuts: A–D select · ← → navigate · F flag</p>
+          <p className="mt-3 hidden text-center text-xs text-ink-faint sm:block">Shortcuts: letter keys select · ← → navigate · F flag</p>
         </main>
 
         <aside className="hidden lg:block">

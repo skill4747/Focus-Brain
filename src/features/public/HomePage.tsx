@@ -4,7 +4,9 @@ import {
   MessageSquareText, RotateCcw, ShieldCheck, Smartphone, Timer, UserPlus,
 } from 'lucide-react';
 import { ButtonLink } from '@/components/ui';
-import { SubjectIcon } from '@/components/brand/SubjectIcon';
+import { AnatomyFigure } from '@/components/brand/AnatomyFigure';
+import { SubjectEmblem } from '@/components/brand/SubjectEmblem';
+import { ANATOMY_PLATES, BODY_SYSTEMS } from '@/content/anatomy';
 import { Section, SectionHeading } from './components/Section';
 import { DashboardPreview, ExamTimerPreview, QuestionPreview } from './components/ProductPreviews';
 import { fallbackCatalogue, useCatalogue } from './api';
@@ -92,12 +94,14 @@ export default function HomePage() {
             </dl>
           </div>
           <div className="relative mx-auto w-full max-w-[520px]">
-            <div className="absolute -inset-6 rounded-[2rem] bg-gradient-to-br from-brand-100/70 via-ice-100 to-teal-100/60" aria-hidden />
-            <div className="relative">
-              <QuestionPreview />
-              <ExamTimerPreview className="absolute -bottom-10 -left-6 hidden w-64 sm:block" />
+            <div className="absolute -inset-6 rounded-[2rem] bg-gradient-to-br from-paper-deep via-ice-100 to-teal-100/50" aria-hidden />
+            <div className="relative rounded-[1.25rem] border border-paper-edge bg-paper p-4 shadow-raised sm:p-6">
+              <AnatomyFigure plate={ANATOMY_PLATES.brainSagittal} eager className="aspect-[600/526] rounded-lg" />
+              <ExamTimerPreview className="absolute -bottom-8 -left-6 hidden w-60 sm:block" />
             </div>
-            <p className="relative mt-14 text-center text-xs text-ink-faint sm:mt-16">Interface preview</p>
+            <p className="relative mt-4 text-right text-[11px] leading-4 text-ink-faint sm:mt-5">
+              {ANATOMY_PLATES.brainSagittal.title} · <Link to="/image-credits" className="underline underline-offset-2 hover:text-ink">credits</Link>
+            </p>
           </div>
         </div>
       </section>
@@ -122,6 +126,37 @@ export default function HomePage() {
           </div>
         </div>
       </Section>
+
+      {/* Body systems */}
+      <section className="border-y border-paper-edge bg-paper py-20 sm:py-24">
+        <div className="container">
+          <div className="flex flex-wrap items-end justify-between gap-6">
+            <SectionHeading
+              eyebrow="Learn system by system"
+              title="From structure to function to the bedside"
+              description="Questions are organised by subject and topic, so you can follow an organ system across anatomy, physiology and the clinical subjects that build on them."
+            />
+            <ButtonLink to="/subjects" variant="outline" rightIcon={<ArrowRight className="h-4 w-4" />}>Browse subjects</ButtonLink>
+          </div>
+          <ul className="mt-12 grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-3">
+            {BODY_SYSTEMS.map((sys) => {
+              const plate = ANATOMY_PLATES[sys.plate];
+              return (
+                <li key={sys.name} className="overflow-hidden rounded-2xl border border-paper-edge bg-white">
+                  <AnatomyFigure plate={plate} decorative className="aspect-[4/3] border-b border-paper-edge p-3 sm:p-5" />
+                  <div className="p-4 sm:p-5">
+                    <h3 className="font-display text-lg font-semibold text-ink">{sys.name}</h3>
+                    <p className="mt-1 text-xs leading-5 text-ink-muted sm:text-sm">{sys.subjects}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-6 text-xs text-ink-faint">
+            Historical anatomical plates in the public domain and a CC0 radiograph. <Link to="/image-credits" className="underline underline-offset-2 hover:text-ink">Image credits</Link>
+          </p>
+        </div>
+      </section>
 
       {/* Platform overview */}
       <Section tone="ice">
@@ -150,9 +185,7 @@ export default function HomePage() {
               to={`/subjects#${s.slug}`}
               className="group rounded-2xl border border-ice-200 bg-white p-5 transition-all hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-card"
             >
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-ice-100 text-brand-700 transition-colors group-hover:bg-brand-600 group-hover:text-white">
-                <SubjectIcon name={s.icon} className="h-5 w-5" />
-              </span>
+              <SubjectEmblem slug={s.slug} icon={s.icon} size="md" />
               <h3 className="mt-4 text-[15px] font-semibold text-ink">{s.name}</h3>
               <p className="mt-1 text-xs font-medium uppercase tracking-wider text-ink-faint">{s.category === 'basic' ? 'Basic science' : 'Clinical'}</p>
             </Link>

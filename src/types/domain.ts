@@ -1,9 +1,28 @@
 /** Shapes of JSON returned by database functions (see supabase/migrations). */
 import type {
-  AccountStatus, AppRole, AttemptStatus, ContentStatus, DifficultyLevel, OptionLabel, SubmissionType,
+  AccountStatus, AppRole, AttemptStatus, ContentStatus, DifficultyLevel, MediaPlacement, OptionLabel, SubmissionType,
 } from './database';
 
-export const OPTION_LABELS: OptionLabel[] = ['A', 'B', 'C', 'D'];
+/** Every label a question may use. A–D are always present; E is optional. */
+export const OPTION_LABELS: OptionLabel[] = ['A', 'B', 'C', 'D', 'E'];
+export const REQUIRED_OPTION_LABELS: OptionLabel[] = ['A', 'B', 'C', 'D'];
+
+/** An image attached to a question, as returned by get_question_media(). */
+export interface QuestionMediaItem {
+  asset_id: string;
+  path: string;
+  placement: MediaPlacement;
+  position: number;
+  title: string;
+  alt_text: string;
+  caption: string | null;
+  credit: string;
+  licence: string;
+  source_url: string | null;
+  width: number | null;
+  height: number | null;
+}
+export type QuestionMediaMap = Record<string, QuestionMediaItem[]>;
 
 export interface Paged<T> {
   total: number;
@@ -162,6 +181,20 @@ export interface ExamResult {
   };
   exam: { id: string; title: string; pass_percent: number; allow_review: boolean; show_explanations: boolean; duration_minutes: number };
   subjects: { id: string; name: string; total: number; correct: number; incorrect: number; unanswered: number; accuracy: number }[];
+  /** Per-topic breakdown (migration 20261206000100); questions without a topic are not included. */
+  topics?: ExamTopicResult[];
+}
+
+export interface ExamTopicResult {
+  id: string;
+  name: string;
+  subject_id: string;
+  subject_name: string;
+  total: number;
+  correct: number;
+  incorrect: number;
+  unanswered: number;
+  accuracy: number;
 }
 
 export interface ExamReviewItem {
@@ -260,6 +293,8 @@ export interface ImportRowPayload {
   option_b: string;
   option_c: string;
   option_d: string;
+  /** Optional fifth choice. */
+  option_e?: string;
   correct: string;
   explanation: string;
   references: string;
@@ -296,8 +331,9 @@ export interface QuestionPayload {
   stem: string;
   difficulty: DifficultyLevel | null;
   status: ContentStatus;
-  options: Record<OptionLabel, string>;
+  options: Partial<Record<OptionLabel, string>>;
   correct_option: OptionLabel;
   explanation: string;
   references: { citation: string; url: string | null }[];
+  media?: { asset_id: string; placement: MediaPlacement }[];
 }

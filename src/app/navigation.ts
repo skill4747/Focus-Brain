@@ -1,5 +1,5 @@
 import {
-  BarChart3, BookMarked, BookOpen, ClipboardList, FileQuestion, FileSpreadsheet, FolderTree, History, LayoutDashboard, Library, Mail,
+  BarChart3, BookMarked, BookOpen, ClipboardList, FileQuestion, FileSpreadsheet, FolderTree, History, Images, LayoutDashboard, Library, Mail,
   RotateCcw, Shield, Target, UserCircle, Users,
 } from 'lucide-react';
 import type { NavSection } from '@/components/layout/AppShell';
@@ -35,6 +35,7 @@ export const adminNav: NavSection[] = [
       { to: '/admin/questions', label: 'Questions', icon: FileQuestion },
       { to: '/admin/import', label: 'Bulk import', icon: FileSpreadsheet },
       { to: '/admin/subjects', label: 'Subjects & topics', icon: FolderTree },
+      { to: '/admin/media', label: 'Image library', icon: Images },
       { to: '/admin/exams', label: 'Mock exams', icon: ClipboardList },
     ],
   },

@@ -238,8 +238,18 @@ select tests.throws($$select public.save_exam_answer((select v::uuid from tests.
 select tests.ok((select count(*) from public.exam_attempts where status = 'submitted') = 1, 'exactly one submitted attempt');
 select tests.ok((public.get_exam_review((select v::uuid from tests.ctx where k = 'attempt')) ->> 'total')::int = 2, 'answer review available when enabled');
 select tests.ok(jsonb_array_length(public.get_exam_result((select v::uuid from tests.ctx where k = 'attempt')) -> 'subjects') = 2, 'subject-wise analysis');
+insert into tests.ctx values ('result', public.get_exam_result((select v::uuid from tests.ctx where k = 'attempt'))::text);
 select tests.ok(jsonb_array_length(public.list_my_exams()) = 1, 'exam list for student');
 reset role;
+-- Topic-wise analysis covers exactly the exam questions that have a topic, with consistent counts.
+select tests.ok(
+  (select coalesce(sum((t ->> 'total')::int), 0) from jsonb_array_elements((select v::jsonb from tests.ctx where k = 'result') -> 'topics') t)
+  = (select count(*) from public.mock_exam_questions meq join public.questions q on q.id = meq.question_id
+     where meq.exam_id = (select v::uuid from tests.ctx where k = 'exam') and q.topic_id is not null)
+  and not exists (select 1 from jsonb_array_elements((select v::jsonb from tests.ctx where k = 'result') -> 'topics') t
+     where (t ->> 'correct')::int + (t ->> 'incorrect')::int + (t ->> 'unanswered')::int <> (t ->> 'total')::int),
+  'topic-wise analysis');
+select tests.ok(jsonb_array_length((select v::jsonb from tests.ctx where k = 'result') -> 'topics') >= 1, 'topic-wise analysis is not empty');
 
 -- Review disabled
 update public.mock_exams set allow_review = false where id = (select v::uuid from tests.ctx where k = 'exam');
@@ -323,6 +333,178 @@ select tests.ok((select count(*) from public.question_references r join public.q
 select tests.ok((select count(*) from public.question_imports) = 2, 'import history recorded');
 select tests.ok((select status from public.questions where stem like 'Which vitamin%') = 'published', 'row-level status respected');
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- Five answer options (A–E)
+-- ---------------------------------------------------------------------------
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+set role authenticated;
+insert into tests.ctx values ('q5', public.admin_save_question(jsonb_build_object(
+  'subject_id', (select id from public.subjects where slug = 'pharmacology'),
+  'stem', 'Five-option test item: which of these is the fifth listed choice?',
+  'status', 'published',
+  'options', jsonb_build_object('A', 'First', 'B', 'Second', 'C', 'Third', 'D', 'Fourth', 'E', 'Fifth'),
+  'correct_option', 'E', 'explanation', 'E is the fifth choice.'
+)));
+select tests.ok((select count(*) from public.question_options where question_id = (select v::uuid from tests.ctx where k = 'q5')) = 5, 'question saved with five options');
+select tests.throws($$select public.admin_save_question(jsonb_build_object(
+  'subject_id', (select id from public.subjects where slug = 'anatomy'),
+  'stem', 'Correct answer E without an option E should be rejected?',
+  'options', jsonb_build_object('A','1','B','2','C','3','D','4'), 'correct_option', 'E'))$$,
+  'one of the options', 'correct answer must be one of the given options');
+-- Remove option E again: the key moves to D and E disappears.
+select public.admin_save_question(jsonb_build_object(
+  'id', (select v from tests.ctx where k = 'q5'),
+  'subject_id', (select id from public.subjects where slug = 'pharmacology'),
+  'stem', 'Five-option test item: which of these is the fifth listed choice?',
+  'status', 'published',
+  'options', jsonb_build_object('A', 'First', 'B', 'Second', 'C', 'Third', 'D', 'Fourth', 'E', ''),
+  'correct_option', 'D'));
+select tests.ok((select count(*) from public.question_options where question_id = (select v::uuid from tests.ctx where k = 'q5')) = 4, 'option E removed on edit');
+select tests.ok((select correct_option from public.question_keys where question_id = (select v::uuid from tests.ctx where k = 'q5')) = 'D', 'answer key updated with the options');
+select tests.ok((public.admin_import_questions(jsonb_build_array(
+  jsonb_build_object('row', 2, 'subject', 'Pharmacology', 'stem', 'Imported five-option question about receptor classes?',
+    'option_a', 'One', 'option_b', 'Two', 'option_c', 'Three', 'option_d', 'Four', 'option_e', 'Five', 'correct', 'E')),
+  'five.csv') ->> 'inserted')::int = 1, 'import accepts an optional fifth option');
+select tests.ok((public.admin_import_questions(jsonb_build_array(
+  jsonb_build_object('row', 2, 'subject', 'Pharmacology', 'stem', 'Imported four-option question answered with E?',
+    'option_a', 'One', 'option_b', 'Two', 'option_c', 'Three', 'option_d', 'Four', 'correct', 'E')),
+  'bad.csv') ->> 'failed')::int = 1, 'import rejects answer E without option E');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Question images: catalogue, attachments, storage policies
+-- ---------------------------------------------------------------------------
+select tests.ok((select not public from storage.buckets where id = 'question-media'), 'question-media bucket is private');
+select tests.ok((select allowed_mime_types = array['image/png', 'image/jpeg', 'image/webp'] and file_size_limit = 5242880
+                 from storage.buckets where id = 'question-media'), 'bucket limits type and size');
+
+-- Students cannot upload.
+select tests.login('00000000-0000-0000-0000-000000000051');
+set role authenticated;
+select tests.throws($$insert into storage.objects (bucket_id, name, metadata) values ('question-media', 'evil.png', '{"mimetype":"image/png","size":10}')$$,
+  'row-level security', 'students cannot upload images');
+select tests.throws($$select public.admin_save_media_asset('{"storage_path":"x.png","title":"x","alt_text":"xxxxx","credit":"x","licence":"x"}')$$,
+  'permission', 'students cannot create media records');
+select tests.throws($$insert into public.media_assets (storage_path, mime_type, byte_size, title, alt_text, credit, licence) values ('a.png','image/png',1,'tt','ttttt','cc','ll')$$,
+  'permission denied', 'students cannot write the media table');
+reset role;
+
+-- Staff upload three files and catalogue them.
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+set role authenticated;
+insert into storage.objects (bucket_id, name, metadata) values
+  ('question-media', 'ecg-stem.png',  '{"mimetype":"image/png","size":2048}'),
+  ('question-media', 'ecg-expl.webp', '{"mimetype":"image/webp","size":1024}'),
+  ('question-media', 'draft-only.jpg', '{"mimetype":"image/jpeg","size":512}'),
+  ('question-media', 'notes.svg',      '{"mimetype":"image/svg+xml","size":100}');
+select tests.throws($$select public.admin_save_media_asset('{"storage_path":"ecg-stem.png","title":"ECG","alt_text":"","credit":"Focus Brain","licence":"Owned"}')$$,
+  'Alternative text', 'alt text is required');
+select tests.throws($$select public.admin_save_media_asset('{"storage_path":"ecg-stem.png","title":"ECG","alt_text":"Twelve-lead ECG","credit":"Focus Brain","licence":""}')$$,
+  'Licence', 'licence is required');
+select tests.throws($$select public.admin_save_media_asset('{"storage_path":"notes.svg","title":"Notes","alt_text":"Some notes here","credit":"Focus Brain","licence":"Owned"}')$$,
+  'PNG, JPEG or WebP', 'non-raster files are refused');
+select tests.throws($$select public.admin_save_media_asset('{"storage_path":"missing.png","title":"Missing","alt_text":"Missing image","credit":"Focus Brain","licence":"Owned"}')$$,
+  'not found in storage', 'catalogue entry requires an uploaded file');
+insert into tests.ctx values ('m_stem', public.admin_save_media_asset(jsonb_build_object(
+  'storage_path', 'ecg-stem.png', 'title', 'Test ECG', 'alt_text', 'Twelve-lead ECG used as a test fixture',
+  'credit', 'Focus Brain', 'licence', 'Owned by Focus Brain', 'width', 800, 'height', 400,
+  'subject_id', (select id from public.subjects where slug = 'physiology'))));
+insert into tests.ctx values ('m_expl', public.admin_save_media_asset(jsonb_build_object(
+  'storage_path', 'ecg-expl.webp', 'title', 'Test diagram', 'alt_text', 'Diagram used as a test fixture',
+  'credit', 'Focus Brain', 'licence', 'Owned by Focus Brain')));
+insert into tests.ctx values ('m_draft', public.admin_save_media_asset(jsonb_build_object(
+  'storage_path', 'draft-only.jpg', 'title', 'Draft image', 'alt_text', 'Image on a draft question',
+  'credit', 'Focus Brain', 'licence', 'Owned by Focus Brain')));
+select tests.ok((select mime_type = 'image/webp' and byte_size = 1024 from public.media_assets where id = (select v::uuid from tests.ctx where k = 'm_expl')),
+  'type and size come from storage, not the client');
+
+-- q4: published, not yet answered by student 1; images on stem and explanation.
+insert into tests.ctx values ('q4', public.admin_save_question(jsonb_build_object(
+  'subject_id', (select id from public.subjects where slug = 'physiology'),
+  'stem', 'Image test question: what does the attached tracing show on careful review?',
+  'status', 'published',
+  'options', jsonb_build_object('A', 'One', 'B', 'Two', 'C', 'Three', 'D', 'Four'),
+  'correct_option', 'A', 'explanation', 'See the diagram.',
+  'media', jsonb_build_array(
+    jsonb_build_object('asset_id', (select v from tests.ctx where k = 'm_stem'), 'placement', 'stem'),
+    jsonb_build_object('asset_id', (select v from tests.ctx where k = 'm_expl'), 'placement', 'explanation'))
+)));
+insert into tests.ctx values ('q6', public.admin_save_question(jsonb_build_object(
+  'subject_id', (select id from public.subjects where slug = 'physiology'),
+  'stem', 'Draft image question that students must not be able to see yet?',
+  'status', 'draft',
+  'options', jsonb_build_object('A', 'One', 'B', 'Two', 'C', 'Three', 'D', 'Four'), 'correct_option', 'A')));
+select public.admin_set_question_media((select v::uuid from tests.ctx where k = 'q6'),
+  jsonb_build_array(jsonb_build_object('asset_id', (select v from tests.ctx where k = 'm_draft'), 'placement', 'stem')));
+select tests.ok((select count(*) from public.question_media where question_id = (select v::uuid from tests.ctx where k = 'q4')) = 2, 'images attached with the question save');
+select tests.throws($$select public.admin_delete_media_asset((select v::uuid from tests.ctx where k = 'm_stem'))$$,
+  'used by 1 question', 'an image in use cannot be deleted');
+select tests.ok((select count(*) from storage.objects where bucket_id = 'question-media') = 4, 'staff can list every file');
+reset role;
+
+-- Student 1: stem image visible, explanation image hidden until answered; draft image hidden.
+select tests.login('00000000-0000-0000-0000-000000000051');
+set role authenticated;
+select tests.ok(jsonb_array_length(public.get_question_media(array[(select v::uuid from tests.ctx where k = 'q4')]) -> (select v from tests.ctx where k = 'q4')) = 1,
+  'only the stem image is returned before answering');
+select tests.ok((select array_agg(name order by name) from storage.objects where bucket_id = 'question-media') = array['ecg-stem.png'],
+  'storage: student reads only the stem image of a published question');
+select tests.ok(public.get_question_media(array[(select v::uuid from tests.ctx where k = 'q6')]) = '{}'::jsonb, 'images of draft questions are hidden');
+select tests.ok((select count(*) from public.media_assets) = 0, 'students cannot read the media catalogue');
+select public.submit_practice_answer((select v::uuid from tests.ctx where k = 'q4'), 'B');
+select tests.ok(jsonb_array_length(public.get_question_media(array[(select v::uuid from tests.ctx where k = 'q4')]) -> (select v from tests.ctx where k = 'q4')) = 2,
+  'explanation image is returned after answering');
+select tests.ok((select count(*) from storage.objects where bucket_id = 'question-media') = 2, 'storage: explanation image readable after answering');
+-- RLS filters a student's delete silently; check the file survives.
+delete from storage.objects where name = 'ecg-stem.png';
+reset role;
+select tests.ok(exists (select 1 from storage.objects where name = 'ecg-stem.png'), 'students cannot delete images');
+
+-- Student 2 (other student, never answered q4): explanation image stays hidden.
+select tests.login('00000000-0000-0000-0000-000000000052');
+set role authenticated;
+select tests.ok((select array_agg(name) from storage.objects where bucket_id = 'question-media') = array['ecg-stem.png'],
+  'explanation image hidden from a student who has not answered');
+reset role;
+
+-- Exam integrity: explanation images hidden during an open exam, shown after
+-- submission when the exam's review shows explanations.
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+set role authenticated;
+insert into public.mock_exams (title, question_count, duration_minutes, pass_percent)
+values ('Image Exam', 2, 30, 50);
+insert into tests.ctx select 'img_exam', id from public.mock_exams where title = 'Image Exam';
+select public.admin_set_exam_questions((select v::uuid from tests.ctx where k = 'img_exam'),
+  array[(select v::uuid from tests.ctx where k = 'q4'), (select v::uuid from tests.ctx where k = 'q5')]);
+update public.mock_exams set status = 'published' where id = (select v::uuid from tests.ctx where k = 'img_exam');
+reset role;
+select tests.login('00000000-0000-0000-0000-000000000051');
+set role authenticated;
+insert into tests.ctx values ('img_attempt', public.start_exam_attempt((select v::uuid from tests.ctx where k = 'img_exam')));
+select tests.ok(jsonb_array_length(public.get_question_media(array[(select v::uuid from tests.ctx where k = 'q4')]) -> (select v from tests.ctx where k = 'q4')) = 1,
+  'exam: only the stem image while the exam is open (even if practised before)');
+select tests.ok((select array_agg(name) from storage.objects where bucket_id = 'question-media') = array['ecg-stem.png'],
+  'storage: explanation image blocked during the open exam');
+select public.submit_exam_attempt((select v::uuid from tests.ctx where k = 'img_attempt'));
+select tests.ok(jsonb_array_length(public.get_question_media(array[(select v::uuid from tests.ctx where k = 'q4')]) -> (select v from tests.ctx where k = 'q4')) = 2,
+  'exam: explanation image available after submission');
+reset role;
+
+-- Anonymous visitors see nothing.
+select tests.login(null);
+set role anon;
+select tests.throws($$select count(*) from public.media_assets$$, 'permission denied', 'anonymous visitors cannot read the catalogue');
+select tests.ok((select count(*) from storage.objects where bucket_id = 'question-media') = 0, 'anonymous visitors cannot read images');
+reset role;
+
+-- Staff detach and delete an unused image.
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+set role authenticated;
+select public.admin_set_question_media((select v::uuid from tests.ctx where k = 'q6'), '[]'::jsonb);
+select tests.ok(public.admin_delete_media_asset((select v::uuid from tests.ctx where k = 'm_draft')) = 'draft-only.jpg', 'unused image deleted and its path returned');
+reset role;
+select tests.ok((select count(*) from public.audit_log where action in ('media.created', 'media.deleted')) = 4, 'image changes are audited');
 
 -- ---------------------------------------------------------------------------
 -- Suspension, ownership transfer and developer revocation

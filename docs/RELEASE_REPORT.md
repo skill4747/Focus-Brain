@@ -1,8 +1,49 @@
 # Final acceptance report: Focus Brain by Dr. Ali
 
-Date: 2026-12-05.
+Date: 2026-12-05, updated 2026-12-06 (see the update section below).
 
 **How verification was done.** No credentials for the client's Supabase project were available. All database, auth and end-to-end verification therefore ran against a **local Supabase-compatible stack** built from Supabase's own open-source images (see `docs/TESTING.md` §1). **No live project was touched or verified.** Every result below was produced by a command that was actually run; reproduction steps are in `docs/TESTING.md`.
+
+---
+
+## Update 2026-12-06: production completion pass
+
+This pass completed the production feature set, with no demo or presentation-only content. An earlier draft of a demo environment, with 45 unverified sample MCQs and a demo banner, was **removed before commit**. Nothing from it is in the repository or in the question bank.
+
+**New in this pass**
+- **Question images, end to end** (migration `20261206000300`, `src/features/media`):
+  - a private Supabase Storage bucket `question-media` (PNG, JPEG or WebP; at most 5 MB);
+  - an image catalogue with required alt text, credit and licence, plus an optional source address;
+  - **Admin → Image library**: upload, with the file type checked from its content (SVG and renamed files are refused); preview; search and subject filter; edit details; see where an image is used; delete only when it is unused;
+  - the question editor can attach images to the question or to the explanation, reorder them, and preview them;
+  - students see images in practice, mock exams, exam review and history, through one-hour signed links. Explanation images appear only after answering, and never during an open exam. The rules are in `docs/SECURITY.md`.
+- **Four or five answer choices**: options A–D are required and E is optional (migrations `0200` and `0400`). Supported in the editor, in bulk import (new optional "Option E" column), in practice, in exams (keyboard shortcuts only for options the question has) and in the explanation format.
+- **Topic-wise exam analysis**, a revision plan on the result page, and a rebuilt student dashboard showing next steps, weak areas, subject progress and activity. All of it is computed from the student's real records (migration `0100`).
+- **Structured explanations**: headed sections, notes for each option, and the student's own answer highlighted.
+- **Licensed anatomical images on the public site and subject pages**: 12 plates, each public domain (or CC0) and checked on its Wikimedia Commons page. Author, work, licence and source are listed on `/image-credits`. They cover the nervous, cardiovascular, respiratory (radiograph), digestive, renal/urinary, reproductive and musculoskeletal systems, plus the eye and ear. None of the images were relabelled or altered beyond cropping, resizing and format conversion (the radiograph was also converted to greyscale).
+- **Local test stack**: now includes the official Supabase Storage service (`supabase/storage-api:v1.104.3`), so upload and retrieval are tested against the real Storage API.
+
+**Results of this pass** (all actually run; the e2e suite ran on a freshly created stack):
+
+| Check | Result |
+|---|---|
+| `tsc -b` (strict) | 0 errors |
+| ESLint | 0 errors, 5 warnings (unchanged, dev hot-reload only) |
+| Unit (Vitest) | 66 / 66 |
+| Database (`test:db`) | 152 / 152 |
+| End-to-end (Playwright) | 53 / 53 on a freshly created stack (4.3 min), 0 skipped; includes the new `08-media` spec and the image library and credits pages at 3 viewports |
+| Production build | success |
+| Secret scan of `dist/` and `dist-e2e/` | service-role key, JWT secret and DB password not found |
+
+**Test fix.** One existing test (`04`, forged-answer check) assumed that "Imported question 4" was still unanswered, but the practice-session test answers whichever question comes first. When the suite was re-run on the same stack, this occasionally failed. The test now picks a question that the student has not answered.
+
+**Still not verified**
+- Nothing was run against the client's hosted Supabase project:
+  - the migrations, including the bucket and storage policies, have not been applied there;
+  - after applying them, confirm in the dashboard that `question-media` is private.
+- **Image backups.** Supabase database backups do not include Storage files, so the bucket needs its own backup (`docs/HANDOVER.md` §7). That procedure has not been exercised.
+- **Image categories without a bundled image:** histology and pathology. No suitable public-domain or CC0 image was obtained during this pass. These, and all clinical images for questions, should come from the client's own licensed material through the Image library.
+- **The question bank:** it is empty in production and must be supplied by the client. No questions were created or imported.
 
 ---
 
@@ -137,7 +178,7 @@ All pass in e2e:
 
 ## L. External configuration required
 - **Supabase project** (client account):
-  - apply migrations `0100`–`0900` and `seed.sql`;
+  - apply all migrations (`20261205000100` … `20261206000400`) and `seed.sql`, then confirm the `question-media` bucket is private;
   - Auth Site URL and Redirect URLs;
   - e-mail confirmation on;
   - production SMTP;

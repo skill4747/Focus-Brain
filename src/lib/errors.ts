@@ -24,6 +24,7 @@ export function getErrorMessage(error: unknown, fallback = 'Something went wrong
   }
   switch (e.code) {
     case '23503':
+      if (/^This image is used by/.test(message)) return message;
       return 'This item is in use elsewhere and cannot be deleted. Archive or unpublish it instead.';
     case '23505':
       return /identical question/i.test(message) ? message : 'An item with the same name or content already exists.';

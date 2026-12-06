@@ -8,7 +8,8 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type AppRole = 'owner' | 'admin' | 'content_manager' | 'student';
 export type AccountStatus = 'active' | 'suspended';
 export type ContentStatus = 'draft' | 'published' | 'archived';
-export type OptionLabel = 'A' | 'B' | 'C' | 'D';
+export type OptionLabel = 'A' | 'B' | 'C' | 'D' | 'E';
+export type MediaPlacement = 'stem' | 'explanation';
 export type DifficultyLevel = 'easy' | 'medium' | 'hard';
 export type SubjectCategory = 'clinical' | 'basic' | 'other';
 export type ExamStatus = 'draft' | 'published' | 'archived';
@@ -193,6 +194,34 @@ export type AuditLogRow = {
   created_at: string;
 };
 
+export type MediaAssetRow = {
+  id: string;
+  storage_path: string;
+  mime_type: 'image/png' | 'image/jpeg' | 'image/webp';
+  byte_size: number;
+  width: number | null;
+  height: number | null;
+  title: string;
+  alt_text: string;
+  caption: string | null;
+  credit: string;
+  licence: string;
+  source_url: string | null;
+  subject_id: string | null;
+  topic_id: string | null;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type QuestionMediaRow = {
+  question_id: string;
+  asset_id: string;
+  placement: MediaPlacement;
+  position: number;
+};
+
 type Rel<FK extends string, Cols extends string[], Ref extends string, RefCols extends string[]> = {
   foreignKeyName: FK;
   columns: Cols;
@@ -276,6 +305,24 @@ export interface Database {
       >;
       contact_messages: Table<ContactMessageRow, never, Partial<Pick<ContactMessageRow, 'status' | 'handled_by'>>>;
       question_imports: Table<QuestionImportRow, never, never>;
+      media_assets: Table<
+        MediaAssetRow,
+        never,
+        never,
+        [
+          Rel<'media_assets_subject_id_fkey', ['subject_id'], 'subjects', ['id']>,
+          Rel<'media_assets_topic_id_fkey', ['topic_id'], 'topics', ['id']>,
+        ]
+      >;
+      question_media: Table<
+        QuestionMediaRow,
+        never,
+        never,
+        [
+          Rel<'question_media_question_id_fkey', ['question_id'], 'questions', ['id']>,
+          Rel<'question_media_asset_id_fkey', ['asset_id'], 'media_assets', ['id']>,
+        ]
+      >;
       audit_log: Table<AuditLogRow, never, never, [Rel<'audit_log_actor_id_fkey', ['actor_id'], 'profiles', ['id']>]>;
     };
     Views: { [_ in never]: never };
@@ -313,6 +360,10 @@ export interface Database {
       finalize_my_expired_attempts: { Args: Record<string, never>; Returns: number };
       finalize_all_expired_attempts: { Args: Record<string, never>; Returns: number };
       admin_save_question: { Args: { p_payload: Json }; Returns: string };
+      admin_save_media_asset: { Args: { p_payload: Json }; Returns: string };
+      admin_delete_media_asset: { Args: { p_id: string }; Returns: string };
+      admin_set_question_media: { Args: { p_question_id: string; p_items: Json }; Returns: number };
+      get_question_media: { Args: { p_question_ids: string[] }; Returns: Json };
       admin_set_question_status: { Args: { p_ids: string[]; p_status: ContentStatus }; Returns: number };
       admin_check_duplicates: { Args: { p_stems: string[] }; Returns: Json };
       admin_import_questions: {
@@ -339,6 +390,7 @@ export interface Database {
       account_status: AccountStatus;
       content_status: ContentStatus;
       option_label: OptionLabel;
+      media_placement: MediaPlacement;
       difficulty_level: DifficultyLevel;
       subject_category: SubjectCategory;
       exam_status: ExamStatus;

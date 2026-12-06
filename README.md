@@ -47,9 +47,11 @@ See `docs/TESTING.md` for the full verification procedure and the latest results
 1. **Create a project** at supabase.com, choosing a region close to your students.
 2. **Apply the migrations** in `supabase/migrations/`, in filename order. Either:
    - use the Supabase CLI: `supabase link --project-ref <ref>`, then `supabase db push`; or
-   - open the **SQL Editor** and run each file, in order (`…0100_core_schema.sql` through `…0900_exam_settings_lock.sql`).
+   - open the **SQL Editor** and run each file, in order (`20261205000100_core_schema.sql` through `20261206000400_five_options.sql`).
 
-   Every migration is additive and written to be applied once, in order, to an empty project. `0800` adds the per-row import report, and `0900` stops anyone changing an exam's scoring settings while it is published.
+   Every migration is additive and written to be applied once, in order, to an empty project. `0800` adds the per-row import report, and `0900` stops anyone changing an exam's scoring settings while it is published. The `20261206…` migrations add topic-wise exam analysis (`0100`), a fifth answer option E (`0200`, `0400`) and question images (`0300`).
+
+   `20261206000300_question_media.sql` also creates the **private Storage bucket `question-media`** (PNG, JPEG or WebP, at most 5 MB each) and its access policies on `storage.objects`. You do not need to create the bucket by hand. After applying it, check **Storage → Buckets**: `question-media` must be listed as **private**. Never make it public: the policies are what keep explanation images hidden until a student has answered.
 3. **Load the curriculum seed:** run `supabase/seed.sql` in the SQL Editor. It creates the 12 subjects and their standard topics, and is safe to re-run. It inserts **no** questions; add those through the admin portal.
 4. **Configure Auth** (Authentication → URL Configuration):
    - **Site URL:** your production URL.
@@ -92,7 +94,7 @@ This is a static single-page app. Build with `npm run build` and serve `dist/`.
 |---|---|
 | **Owner** (exactly one) | Everything an admin can, plus appoint/remove administrators and transfer ownership |
 | **Administrator** | Content, exams, students (suspend/reactivate), messages, appoint content managers, audit log |
-| **Content Manager** | Questions, import, subjects/topics, exams. No student or staff management |
+| **Content Manager** | Questions, import, image library, subjects/topics, exams. No student or staff management |
 | **Student** | Own practice, bookmarks, exams and analytics |
 
 - Roles live in the `user_roles` table and are enforced by Postgres RLS and `SECURITY DEFINER` functions. Frontend checks only control what is displayed.
@@ -110,6 +112,7 @@ All of this is edited in `src/content/site.ts`. Fields left as `null` show clear
 - Contact: e-mail, phone, WhatsApp, address, hours
 - Legal: the operating entity's name and jurisdiction; the Privacy Policy and Terms texts **must be reviewed by a lawyer** before launch
 - The question bank itself, imported through **Admin → Bulk import** (download the template there)
+- Question images (clinical photographs, radiographs, histology, diagrams): uploaded under **Admin → Image library**, each with alt text, credit and licence. Only upload images Focus Brain owns or has written permission to use.
 
 ## 7. Project structure
 
@@ -120,11 +123,12 @@ src/
   components/ui              design-system primitives (Button, Form, Card, Table, Modal, Toast…)
   components/layout          PublicLayout, AppShell
   components/charts          Recharts wrappers
-  content/                   client-supplied copy (site.ts)
+  content/                   client-supplied copy (site.ts), bundled public-domain plates (anatomy.ts)
   features/public            website pages
   features/auth              provider, guards, login/register/recovery
   features/student           portal pages, practice components, exam engine UI
   features/admin             admin pages, import pipeline (import/)
+  features/media             question images: upload checks, image library, picker, display
   lib/                       Supabase client, env, utils, errors
   types/                     database and RPC payload types
 supabase/

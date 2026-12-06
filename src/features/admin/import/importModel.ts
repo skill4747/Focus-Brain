@@ -6,7 +6,7 @@
 import type { ImportedRow, ImportError, ImportRowPayload } from '@/types/domain';
 
 export type ImportField =
-  | 'subject' | 'topic' | 'stem' | 'option_a' | 'option_b' | 'option_c' | 'option_d'
+  | 'subject' | 'topic' | 'stem' | 'option_a' | 'option_b' | 'option_c' | 'option_d' | 'option_e'
   | 'correct' | 'explanation' | 'references' | 'difficulty' | 'status';
 
 export interface FieldDef {
@@ -25,7 +25,8 @@ export const IMPORT_FIELDS: FieldDef[] = [
   { key: 'option_b', label: 'Option B', required: true, aliases: ['option b', 'b', 'opt b', 'choice b', 'option 2', 'optionb'] },
   { key: 'option_c', label: 'Option C', required: true, aliases: ['option c', 'c', 'opt c', 'choice c', 'option 3', 'optionc'] },
   { key: 'option_d', label: 'Option D', required: true, aliases: ['option d', 'd', 'opt d', 'choice d', 'option 4', 'optiond'] },
-  { key: 'correct', label: 'Correct answer', required: true, aliases: ['correct answer', 'correct', 'answer', 'key', 'correct option', 'answer key'], hint: 'A, B, C or D' },
+  { key: 'option_e', label: 'Option E', required: false, aliases: ['option e', 'e', 'opt e', 'choice e', 'option 5', 'optione'], hint: 'Optional fifth choice' },
+  { key: 'correct', label: 'Correct answer', required: true, aliases: ['correct answer', 'correct', 'answer', 'key', 'correct option', 'answer key'], hint: 'A–D, or E when option E is given' },
   { key: 'explanation', label: 'Explanation', required: false, aliases: ['explanation', 'rationale', 'solution', 'explanations'] },
   { key: 'references', label: 'References', required: false, aliases: ['references', 'reference', 'source', 'sources', 'citation'], hint: 'Separate multiple with | or new lines' },
   { key: 'difficulty', label: 'Difficulty', required: false, aliases: ['difficulty', 'level', 'difficulty level'], hint: 'easy, medium or hard' },
@@ -68,17 +69,17 @@ export function stemFingerprint(stem: string) {
 }
 
 /**
- * Normalise a "correct answer" cell into A–D. Accepts letters ("b", "B)",
- * "Option C"), 1–4, or the exact text of one of the options.
+ * Normalise a "correct answer" cell into A–E. Accepts letters ("b", "B)",
+ * "Option C"), 1–5, or the exact text of one of the options.
  */
 export function normaliseCorrect(raw: string, options: string[]): string {
   const v = raw.trim();
   if (!v) return '';
-  const letter = v.match(/^(?:option\s*)?\(?([a-dA-D])\)?[.):]?$/i);
+  const letter = v.match(/^(?:option\s*)?\(?([a-eA-E])\)?[.):]?$/i);
   if (letter) return letter[1].toUpperCase();
-  if (/^[1-4]$/.test(v)) return 'ABCD'[Number(v) - 1];
-  const idx = options.findIndex((o) => o.trim().toLowerCase() === v.toLowerCase());
-  if (idx >= 0) return 'ABCD'[idx];
+  if (/^[1-5]$/.test(v)) return 'ABCDE'[Number(v) - 1];
+  const idx = options.findIndex((o) => o && o.trim().toLowerCase() === v.toLowerCase());
+  if (idx >= 0) return 'ABCDE'[idx];
   return v.toUpperCase();
 }
 
@@ -91,7 +92,7 @@ export function buildRows(dataRows: unknown[][], mapping: ColumnMapping): Import
     return idx === undefined ? '' : cellToString(row[idx]);
   };
   return dataRows.map((r, i) => {
-    const options = [get(r, 'option_a'), get(r, 'option_b'), get(r, 'option_c'), get(r, 'option_d')];
+    const options = [get(r, 'option_a'), get(r, 'option_b'), get(r, 'option_c'), get(r, 'option_d'), get(r, 'option_e')];
     return {
       row: rowNumber(i),
       subject: get(r, 'subject'),
@@ -101,6 +102,7 @@ export function buildRows(dataRows: unknown[][], mapping: ColumnMapping): Import
       option_b: options[1],
       option_c: options[2],
       option_d: options[3],
+      option_e: options[4],
       correct: normaliseCorrect(get(r, 'correct'), options),
       explanation: get(r, 'explanation'),
       references: get(r, 'references'),
@@ -153,13 +155,19 @@ export function validateRows(
       if (ctx.existingDuplicates?.has(i)) add('question', 'An identical question already exists in the question bank.');
     }
 
-    const opts = [r.option_a, r.option_b, r.option_c, r.option_d];
+    const hasE = !!r.option_e?.trim();
+    const opts = [r.option_a, r.option_b, r.option_c, r.option_d, ...(hasE ? [r.option_e ?? ''] : [])];
     opts.forEach((o, idx) => {
-      if (!o || o.length > 1000) add(`option_${'abcd'[idx]}`, `Option ${'ABCD'[idx]} is required (max 1000 characters).`);
+      if (!o || o.length > 1000) add(`option_${'abcde'[idx]}`, `Option ${'ABCDE'[idx]} is required (max 1000 characters).`);
     });
-    if (new Set(opts.map((o) => o.trim().toLowerCase())).size < 4 && opts.every(Boolean)) add('options', 'All four options must be different.');
+    if (new Set(opts.map((o) => o.trim().toLowerCase())).size < opts.length && opts.every(Boolean)) add('options', 'All options must be different.');
 
-    if (!['A', 'B', 'C', 'D'].includes(r.correct)) add('correct', r.correct ? `"${r.correct}" is not a valid answer — use A, B, C or D.` : 'Correct answer is required.');
+    const labels = hasE ? ['A', 'B', 'C', 'D', 'E'] : ['A', 'B', 'C', 'D'];
+    if (!labels.includes(r.correct)) {
+      add('correct', !r.correct ? 'Correct answer is required.'
+        : r.correct === 'E' ? 'The answer is E but option E is empty.'
+        : `"${r.correct}" is not a valid answer — use ${hasE ? 'A, B, C, D or E' : 'A, B, C or D'}.`);
+    }
     if (r.difficulty && !['easy', 'medium', 'hard'].includes(r.difficulty)) add('difficulty', 'Difficulty must be easy, medium or hard.');
     if (r.status && !['draft', 'published'].includes(r.status)) add('status', 'Status must be draft or published.');
     if (r.explanation.length > 10000) add('explanation', 'Explanation is too long (max 10000 characters).');
@@ -168,7 +176,7 @@ export function validateRows(
   });
 }
 
-export const TEMPLATE_HEADERS = ['Subject', 'Topic', 'Question', 'Option A', 'Option B', 'Option C', 'Option D', 'Correct Answer', 'Explanation', 'References', 'Difficulty', 'Status'];
+export const TEMPLATE_HEADERS = ['Subject', 'Topic', 'Question', 'Option A', 'Option B', 'Option C', 'Option D', 'Option E', 'Correct Answer', 'Explanation', 'References', 'Difficulty', 'Status'];
 
 export const TEMPLATE_EXAMPLE = [
   'Physiology',
@@ -178,8 +186,9 @@ export const TEMPLATE_EXAMPLE = [
   'Calcium influx through L-type channels',
   'Potassium efflux through inward rectifier channels',
   'Chloride influx',
+  '',
   'B',
-  'During phase 2, slow inward Ca2+ current through L-type channels balances outward K+ current, sustaining the plateau.',
+  'Why B is correct:\nDuring phase 2, slow inward Ca2+ current through L-type channels balances outward K+ current, sustaining the plateau.\n\nWhy the other options are incorrect:\nA. Fast Na+ influx produces the rapid upstroke of phase 0.\nC. The inward-rectifier K+ current chiefly maintains the resting potential (phase 4).\nD. Chloride currents play only a minor role in ventricular myocytes, mainly in early repolarisation (phase 1); they do not sustain the plateau.\n\nKey concept:\n- The plateau prolongs the refractory period and prevents tetanic contraction of cardiac muscle.',
   'Standard physiology textbook — cardiac electrophysiology chapter',
   'medium',
   'draft',

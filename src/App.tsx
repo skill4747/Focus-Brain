@@ -15,6 +15,7 @@ const ContactPage = lazy(() => import('@/features/public/ContactPage'));
 const PrivacyPage = lazy(() => import('@/features/public/LegalPages').then((m) => ({ default: m.PrivacyPage })));
 const TermsPage = lazy(() => import('@/features/public/LegalPages').then((m) => ({ default: m.TermsPage })));
 const NotFoundPage = lazy(() => import('@/features/public/NotFoundPage'));
+const ImageCreditsPage = lazy(() => import('@/features/public/ImageCreditsPage'));
 // Auth
 const LoginPage = lazy(() => import('@/features/auth/LoginPage'));
 const RegisterPage = lazy(() => import('@/features/auth/RegisterPage'));
@@ -48,6 +49,7 @@ const StudentsPage = lazy(() => import('@/features/admin/pages/StudentsPage'));
 const StudentDetailPage = lazy(() => import('@/features/admin/pages/StudentDetailPage'));
 const MessagesPage = lazy(() => import('@/features/admin/pages/MessagesPage'));
 const TeamPage = lazy(() => import('@/features/admin/pages/TeamPage'));
+const MediaLibraryPage = lazy(() => import('@/features/media/MediaLibraryPage'));
 
 function AdminAttemptReview() {
   const { attemptId } = useParams();
@@ -68,6 +70,7 @@ export default function App() {
           <Route path="contact" element={<ContactPage />} />
           <Route path="privacy" element={<PrivacyPage />} />
           <Route path="terms" element={<TermsPage />} />
+          <Route path="image-credits" element={<ImageCreditsPage />} />
         </Route>
 
         <Route path="login" element={<RedirectIfAuthenticated><LoginPage /></RedirectIfAuthenticated>} />
@@ -101,6 +104,7 @@ export default function App() {
           <Route path="questions/:id" element={<QuestionEditorPage />} />
           <Route path="import" element={<ImportPage />} />
           <Route path="subjects" element={<SubjectsAdminPage />} />
+          <Route path="media" element={<MediaLibraryPage />} />
           <Route path="exams" element={<ExamsAdminPage />} />
           <Route path="exams/:id" element={<ExamEditorPage />} />
           <Route path="attempts/:attemptId" element={<ExamResultPage backTo="/admin/exams" />} />

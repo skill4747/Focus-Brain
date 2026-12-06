@@ -124,6 +124,25 @@ export function ColumnChart({ data, xKey, yKey, name, height = 220, color = char
   );
 }
 
+/** Answers per day as stacked bars: correct (teal) on the bottom, incorrect on top. Reads well even with sparse activity. */
+export function DailyBars({ data, height = 220 }: { data: { date: string; attempts: number; correct: number }[]; height?: number }) {
+  const rows = data.map((d) => ({ date: d.date, correct: d.correct, incorrect: Math.max(0, d.attempts - d.correct) }));
+  return (
+    <div style={{ height }} className="w-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={rows} margin={{ top: 8, right: 8, left: -18, bottom: 0 }} barCategoryGap="22%">
+          <CartesianGrid stroke={chartColors.grid} vertical={false} />
+          <XAxis dataKey="date" {...axisProps} tickFormatter={(v: string) => formatShortDate(v)} minTickGap={18} />
+          <YAxis {...axisProps} allowDecimals={false} width={40} />
+          <Tooltip content={<TooltipBox labelFormatter={(l) => formatShortDate(String(l))} />} cursor={{ fill: '#F7FAFD' }} />
+          <Bar dataKey="correct" name="Correct" stackId="a" fill={chartColors.teal} maxBarSize={26} animationDuration={400} />
+          <Bar dataKey="incorrect" name="Incorrect" stackId="a" fill="#F4A3B4" radius={[4, 4, 0, 0]} maxBarSize={26} animationDuration={400} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
 /** Compact ring for a single percentage. */
 export function ScoreRing({ value, size = 120, stroke = 10, label }: { value: number; size?: number; stroke?: number; label?: string }) {
   const r = (size - stroke) / 2;

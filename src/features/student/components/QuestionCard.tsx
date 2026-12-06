@@ -6,6 +6,9 @@ import { cn, formatRelative } from '@/lib/utils';
 import type { OptionLabel, PracticeMode } from '@/types/database';
 import type { PracticeFeedback, PracticeQuestion } from '@/types/domain';
 import { useSubmitAnswer } from '../api';
+import { useQuestionMedia } from '@/features/media/api';
+import { QuestionFigures } from '@/features/media/QuestionFigures';
+import { explanationFigures, stemFigures } from '@/features/media/mediaFiles';
 import { BookmarkButton } from './BookmarkButton';
 import { Explanation } from './Explanation';
 import { OptionButton, type OptionState } from './OptionButton';
@@ -29,6 +32,9 @@ export function QuestionCard({ question, mode = 'practice', index, total, onAnsw
   const [error, setError] = useState<string | null>(null);
   const startedAt = useRef(Date.now());
   const submit = useSubmitAnswer();
+  // Explanation images become visible once the question has been answered.
+  const media = useQuestionMedia([question.id], feedback ? 'answered' : 'open');
+  const items = media.data?.[question.id];
 
   useEffect(() => {
     setSelected(initialFeedback?.selected_option ?? null);
@@ -86,6 +92,7 @@ export function QuestionCard({ question, mode = 'practice', index, total, onAnsw
           </p>
         )}
         <p id={`q-${question.id}`} className="whitespace-pre-line text-[16px] font-medium leading-7 text-ink">{question.stem}</p>
+        <QuestionFigures items={stemFigures(items)} />
         <div role="radiogroup" aria-label="Answer options" className="space-y-2.5">
           {question.options.map((o) => (
             <OptionButton
@@ -106,7 +113,7 @@ export function QuestionCard({ question, mode = 'practice', index, total, onAnsw
               {feedback.is_correct ? <CheckCircle2 className="h-5 w-5" aria-hidden /> : <XCircle className="h-5 w-5" aria-hidden />}
               {feedback.is_correct ? 'Correct — well done.' : `Incorrect. The correct answer is ${feedback.correct_option}.`}
             </div>
-            <Explanation explanation={feedback.explanation} references={feedback.references} />
+            <Explanation explanation={feedback.explanation} references={feedback.references} correctOption={feedback.correct_option} selectedOption={feedback.selected_option} figures={explanationFigures(items)} />
           </div>
         )}
       </div>

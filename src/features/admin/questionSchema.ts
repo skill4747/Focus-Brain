@@ -10,7 +10,9 @@ export const questionFormSchema = z
     option_b: z.string().trim().min(1, 'Option B is required').max(1000),
     option_c: z.string().trim().min(1, 'Option C is required').max(1000),
     option_d: z.string().trim().min(1, 'Option D is required').max(1000),
-    correct_option: z.enum(['A', 'B', 'C', 'D'], { error: 'Select the correct answer' }),
+    /** Optional fifth choice; leave empty for a four-option question. */
+    option_e: z.string().trim().max(1000),
+    correct_option: z.enum(['A', 'B', 'C', 'D', 'E'], { error: 'Select the correct answer' }),
     explanation: z.string().trim().max(10000, 'Maximum 10000 characters'),
     references: z
       .array(
@@ -20,10 +22,14 @@ export const questionFormSchema = z
         }),
       )
       .max(10, 'Up to 10 references'),
+    media: z
+      .array(z.object({ asset_id: z.string().uuid(), placement: z.enum(['stem', 'explanation']) }))
+      .max(10, 'Up to 10 images per question'),
   })
   .superRefine((v, ctx) => {
-    const opts = [v.option_a, v.option_b, v.option_c, v.option_d].map((o) => o.trim().toLowerCase());
-    if (new Set(opts).size < 4) ctx.addIssue({ code: 'custom', path: ['option_d'], message: 'All four options must be different' });
+    const opts = [v.option_a, v.option_b, v.option_c, v.option_d, v.option_e].map((o) => o.trim().toLowerCase()).filter(Boolean);
+    if (new Set(opts).size < opts.length) ctx.addIssue({ code: 'custom', path: [v.option_e.trim() ? 'option_e' : 'option_d'], message: 'All options must be different' });
+    if (v.correct_option === 'E' && !v.option_e.trim()) ctx.addIssue({ code: 'custom', path: ['correct_option'], message: 'Option E is empty — add its text or choose another answer' });
   });
 
 export type QuestionFormValues = z.infer<typeof questionFormSchema>;

@@ -1,16 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Flag } from 'lucide-react';
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Pagination, SkeletonRows, Tabs } from '@/components/ui';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { cn } from '@/lib/utils';
 import { useExamResult, useExamReview } from '../api';
 import { Explanation } from '../components/Explanation';
+import { useQuestionMedia } from '@/features/media/api';
+import { QuestionFigures } from '@/features/media/QuestionFigures';
+import { explanationFigures, stemFigures } from '@/features/media/mediaFiles';
 import { OptionButton, type OptionState } from '../components/OptionButton';
 import type { ExamReviewItem } from '@/types/domain';
 import type { OptionLabel } from '@/types/database';
 
 type Filter = 'all' | 'incorrect' | 'unanswered' | 'flagged' | 'correct';
+const FILTERS: Filter[] = ['all', 'incorrect', 'unanswered', 'flagged', 'correct'];
 
 function optionState(item: ExamReviewItem, label: OptionLabel): OptionState {
   if (label === item.correct_option) return 'correct';
@@ -21,13 +25,16 @@ function optionState(item: ExamReviewItem, label: OptionLabel): OptionState {
 export default function ExamReviewPage({ backTo }: { backTo?: string }) {
   const { attemptId } = useParams();
   useDocumentTitle('Answer review');
-  const [filter, setFilter] = useState<Filter>('all');
+  const [params] = useSearchParams();
+  const initial = params.get('filter') as Filter | null;
+  const [filter, setFilter] = useState<Filter>(initial && FILTERS.includes(initial) ? initial : 'all');
   const [page, setPage] = useState(1);
   const pageSize = 10;
   useEffect(() => setPage(1), [filter]);
   const result = useExamResult(attemptId);
   const review = useExamReview(attemptId, filter, page, pageSize);
   const a = result.data?.attempt;
+  const media = useQuestionMedia((review.data?.items ?? []).map((i) => i.question_id), `review-${attemptId}`);
 
   return (
     <div className="space-y-6">
@@ -62,12 +69,13 @@ export default function ExamReviewPage({ backTo }: { backTo?: string }) {
                   {item.is_flagged && <Badge tone="warning"><Flag className="h-3 w-3" aria-hidden />Flagged</Badge>}
                 </div>
                 <p className="mt-4 whitespace-pre-line text-[15.5px] font-medium leading-7 text-ink">{item.stem}</p>
+                <QuestionFigures items={stemFigures(media.data?.[item.question_id])} className="mt-4" />
                 <div className="mt-4 space-y-2">
                   {item.options.map((o) => (
                     <OptionButton key={o.label} name={`r-${item.question_id}`} label={o.label} body={o.body} state={optionState(item, o.label)} disabled />
                   ))}
                 </div>
-                {item.explanation !== null && <div className="mt-5"><Explanation explanation={item.explanation} references={item.references} /></div>}
+                {item.explanation !== null && <div className="mt-5"><Explanation explanation={item.explanation} references={item.references} correctOption={item.correct_option} selectedOption={item.selected_option} figures={explanationFigures(media.data?.[item.question_id])} /></div>}
               </Card>
             ))}
           </div>

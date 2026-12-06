@@ -3,14 +3,15 @@ import { autoMap, buildRows, errorsToCsv, isBlankRow, missingRequired, normalise
 
 const subjects = [{ name: 'Internal Medicine', slug: 'internal-medicine', topics: ['Cardiology', 'Nephrology'] }];
 const headers = TEMPLATE_HEADERS;
-const good = ['Internal Medicine', 'Cardiology', 'Which drug is first-line for X in adults?', 'Alpha', 'Beta', 'Gamma', 'Delta', 'b', 'Because.', '', 'Medium', 'Draft'];
+const good = ['Internal Medicine', 'Cardiology', 'Which drug is first-line for X in adults?', 'Alpha', 'Beta', 'Gamma', 'Delta', '', 'b', 'Because.', '', 'Medium', 'Draft'];
 
 describe('autoMap', () => {
   it('maps the template headers completely', () => {
     const m = autoMap(headers);
     expect(missingRequired(m)).toEqual([]);
     expect(m.stem).toBe(2);
-    expect(m.correct).toBe(7);
+    expect(m.option_e).toBe(7);
+    expect(m.correct).toBe(8);
   });
   it('recognises common aliases regardless of case and punctuation', () => {
     const m = autoMap(['SUBJECT', 'question_text', 'option-a', 'Option B', 'option c', 'Option D', 'Answer']);
@@ -28,7 +29,12 @@ describe('normaliseCorrect', () => {
     expect(normaliseCorrect(input, ['Alpha', 'Beta', 'Gamma', 'Delta'])).toBe(out);
   });
   it('leaves unrecognised values for validation to reject', () => {
-    expect(normaliseCorrect('E', ['a', 'b', 'c', 'd'])).toBe('E');
+    expect(normaliseCorrect('F', ['a', 'b', 'c', 'd'])).toBe('F');
+  });
+  it('understands a fifth option', () => {
+    expect(normaliseCorrect('5', ['a', 'b', 'c', 'd', 'e'])).toBe('E');
+    expect(normaliseCorrect('Epsilon', ['a', 'b', 'c', 'd', 'Epsilon'])).toBe('E');
+    expect(normaliseCorrect('e)', ['a', 'b', 'c', 'd'])).toBe('E');
   });
 });
 
@@ -43,7 +49,7 @@ describe('buildRows + validateRows', () => {
     expect(v.errors).toEqual([]);
   });
   it('reports every problem in a row instead of dropping it', () => {
-    const bad = ['Surgery', 'X', 'short', '', 'B', 'C', 'D', 'Z', '', '', 'extreme', 'live'];
+    const bad = ['Surgery', 'X', 'short', '', 'B', 'C', 'D', '', 'Z', '', '', 'extreme', 'live'];
     const [v] = validateRows(buildRows([bad], mapping), { subjects, createMissingTopics: false });
     const fields = v.errors.map((e) => e.field);
     expect(fields).toEqual(expect.arrayContaining(['subject', 'question', 'option_a', 'correct', 'difficulty', 'status']));
@@ -59,6 +65,15 @@ describe('buildRows + validateRows', () => {
     row[1] = 'Haematology';
     expect(validateRows(buildRows([row], mapping), { subjects, createMissingTopics: false })[0].errors[0].field).toBe('topic');
     expect(validateRows(buildRows([row], mapping), { subjects, createMissingTopics: true })[0].errors).toEqual([]);
+  });
+  it('accepts an optional fifth option and rejects E when it is empty', () => {
+    const five = [...good];
+    five[7] = 'Epsilon';
+    five[8] = 'E';
+    expect(validateRows(buildRows([five], mapping), { subjects, createMissingTopics: false })[0].errors).toEqual([]);
+    const missing = [...good];
+    missing[8] = 'E';
+    expect(validateRows(buildRows([missing], mapping), { subjects, createMissingTopics: false })[0].errors.map((e) => e.message)).toEqual(['The answer is E but option E is empty.']);
   });
   it('rejects identical options', () => {
     const row = [...good];

@@ -185,7 +185,7 @@ export default function ImportPage() {
             {readError && <Alert tone="danger" className="mt-4" title="This file can’t be imported">{readError}</Alert>}
             <div className="mt-6 rounded-xl bg-ice-50 p-5 text-sm leading-6 text-ink-soft">
               <p className="font-semibold text-ink">File format</p>
-              <p className="mt-1">One question per row. Required columns: <strong>Subject, Question, Option A–D, Correct Answer</strong>. Optional: Topic, Explanation, References (separate with “|”), Difficulty (easy/medium/hard), Status (draft/published). Subjects must already exist; topics can be created automatically.</p>
+              <p className="mt-1">One question per row. Required columns: <strong>Subject, Question, Option A–D, Correct Answer</strong>. Optional: Option E (a fifth choice), Topic, Explanation, References (separate with “|”), Difficulty (easy/medium/hard), Status (draft/published). Subjects must already exist; topics can be created automatically.</p>
             </div>
           </CardBody>
         </Card>

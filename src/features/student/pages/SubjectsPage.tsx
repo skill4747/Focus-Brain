@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { BookOpen } from 'lucide-react';
 import { EmptyState, ErrorState, PageHeader, ProgressBar, Skeleton } from '@/components/ui';
-import { SubjectIcon } from '@/components/brand/SubjectIcon';
+import { SubjectEmblem } from '@/components/brand/SubjectEmblem';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { formatPercent, percent } from '@/lib/utils';
 import { useDashboard, useSubjects } from '../api';
@@ -29,9 +29,7 @@ export default function StudentSubjectsPage() {
             return (
               <Link key={s.id} to={`/app/subjects/${s.slug}`} className="group rounded-2xl border border-ice-200 bg-white p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-card">
                 <div className="flex items-start justify-between gap-3">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700 transition-colors group-hover:bg-brand-600 group-hover:text-white">
-                    <SubjectIcon name={s.icon} className="h-5 w-5" />
-                  </span>
+                  <SubjectEmblem slug={s.slug} icon={s.icon} size="md" />
                   <span className="text-xs text-ink-muted">{s.topics.length} topics</span>
                 </div>
                 <h2 className="mt-4 text-base font-semibold text-ink">{s.name}</h2>

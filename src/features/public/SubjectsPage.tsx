@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { Alert, ButtonLink, Skeleton } from '@/components/ui';
-import { SubjectIcon } from '@/components/brand/SubjectIcon';
+import { SubjectEmblem } from '@/components/brand/SubjectEmblem';
 import { env } from '@/lib/env';
 import { PageHero, Section } from './components/Section';
 import { fallbackCatalogue, useCatalogue, type CatalogueSubject } from './api';
@@ -11,7 +11,7 @@ function SubjectCard({ s }: { s: CatalogueSubject }) {
   return (
     <article id={s.slug} className="scroll-mt-28 rounded-2xl border border-ice-200 bg-white p-6 shadow-card">
       <div className="flex items-start gap-4">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><SubjectIcon name={s.icon} className="h-6 w-6" /></span>
+        <SubjectEmblem slug={s.slug} icon={s.icon} size="lg" />
         <div className="min-w-0">
           <h3 className="text-lg font-semibold text-ink">{s.name}</h3>
           {s.description && <p className="mt-1 text-sm leading-6 text-ink-muted">{s.description}</p>}
