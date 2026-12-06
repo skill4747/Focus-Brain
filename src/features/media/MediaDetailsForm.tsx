@@ -51,7 +51,8 @@ export function MediaDetailsForm({
     }
     setFile(f);
     setPreview(URL.createObjectURL(f));
-    if (!d.title) setD((v) => ({ ...v, title: f.name.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ').slice(0, 200) }));
+    // Suggest a title from the file name only if the user has not typed one meanwhile.
+    setD((v) => (v.title ? v : { ...v, title: f.name.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ').slice(0, 200) }));
   }
 
   async function submit() {

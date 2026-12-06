@@ -29,12 +29,14 @@ export function QuestionFigures({ items, className, compact = false }: { items: 
   const list = items ?? [];
   const urls = useSignedUrls(list.map((i) => i.path));
   const [open, setOpen] = useState<QuestionMediaItem | null>(null);
+  // Files whose signed link did not load (e.g. removed from storage).
+  const [broken, setBroken] = useState<Set<string>>(() => new Set());
   if (!list.length) return null;
 
   return (
     <div className={cn('grid gap-4', list.length > 1 && !compact && 'sm:grid-cols-2', className)}>
       {list.map((item) => {
-        const src = urls.data?.[item.path];
+        const src = broken.has(item.path) ? undefined : urls.data?.[item.path];
         const failed = urls.isError || (urls.isSuccess && !src);
         return (
           <figure key={`${item.asset_id}-${item.placement}`} className="min-w-0">
@@ -48,6 +50,7 @@ export function QuestionFigures({ items, className, compact = false }: { items: 
                   loading="lazy"
                   decoding="async"
                   onClick={() => setOpen(item)}
+                  onError={() => setBroken((b) => new Set(b).add(item.path))}
                   className={cn('mx-auto h-auto w-auto max-w-full cursor-zoom-in object-contain', compact ? 'max-h-56' : 'max-h-[26rem]')}
                 />
               ) : (
