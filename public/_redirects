@@ -1,1 +1,7 @@
-/*    /index.html   200
+# Cloudflare: no SPA rule here. A "/* /index.html 200" rule loops on Cloudflare
+# (it serves /index.html as "/", which matches "/*" again) and fails the deploy.
+# SPA routing is handled by "not_found_handling": "single-page-application" in
+# wrangler.jsonc (Workers) or automatically when there is no 404.html (Pages).
+# Netlify's SPA rule is in netlify.toml.
+#
+# Add real redirects below, one per line: /old-path /new-path 301

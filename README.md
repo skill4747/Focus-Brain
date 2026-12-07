@@ -81,7 +81,8 @@ See `docs/TESTING.md` for the full verification procedure and the latest results
 This is a static single-page app. Build with `npm run build` and serve `dist/`.
 
 - **Vercel:** `vercel.json` (SPA rewrites and security headers) is included. Set the three env vars in the project settings.
-- **Netlify / Cloudflare Pages:** `public/_redirects` and `public/_headers` are included. Build command `npm run build`, publish directory `dist`.
+- **Cloudflare (Workers static assets):** `wrangler.jsonc` serves `dist` with SPA fallback (`not_found_handling: single-page-application`); `public/_headers` sets the security headers. Build command `npm run build`, deploy command `npx wrangler deploy`. Do not add a `/* /index.html 200` rule to `public/_redirects`: Cloudflare rejects it as an infinite loop. Cloudflare Pages needs no rule either (it falls back to `index.html` when there is no `404.html`).
+- **Netlify:** `netlify.toml` (SPA rule) and `public/_headers` are included. Build command `npm run build`, publish directory `dist`.
 - **Any other host:** rewrite unknown paths to `/index.html`, and copy the headers from `public/_headers`.
 
 **Content Security Policy.** The headers allow the browser to talk to `https://*.supabase.co` only. If you put Supabase behind a custom domain (e.g. `api.your-domain.com`), add that origin to `connect-src` in **both** `vercel.json` and `public/_headers`. Otherwise sign-in will fail with a CSP error in the browser console.

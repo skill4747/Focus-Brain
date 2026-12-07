@@ -1,0 +1,9 @@
+# Netlify only: serve index.html for client-side routes (Cloudflare uses wrangler.jsonc).
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

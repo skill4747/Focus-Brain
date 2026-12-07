@@ -35,7 +35,7 @@ Auth settings that must point at the client's domain (Authentication → URL Con
 
 ## 3. Hosting and deployment
 
-1. Import the GitHub repository into the hosting provider from the client's account. `vercel.json` is included for Vercel; `public/_redirects` and `public/_headers` for Netlify or Cloudflare Pages.
+1. Import the GitHub repository into the hosting provider from the client's account. `vercel.json` is included for Vercel; `wrangler.jsonc` and `public/_headers` for Cloudflare; `netlify.toml` and `public/_headers` for Netlify.
 2. Build command `npm run build`, output directory `dist`, Node 20.19 or newer (Vite 7 requirement).
 3. Environment variables (Production, and Preview if used):
 
